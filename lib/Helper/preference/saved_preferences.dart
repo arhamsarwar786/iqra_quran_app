@@ -1,8 +1,46 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SavedPrefernces {
+  /// Folder Android does not Auto-Backup (same base as offline recitation).
+  static Future<Directory> _noBackupDir() async {
+    final support = await getApplicationSupportDirectory();
+    final base =
+        Platform.isAndroid ? '${support.parent.path}/no_backup' : support.path;
+    return Directory(base);
+  }
+
+  /// After uninstall, Google Auto Backup can still restore SharedPreferences.
+  /// A marker in no_backup is never restored — if it is missing, clear
+  /// first-run flags so the home steppers show again on a fresh install.
+  static Future<void> ensureFreshInstallPreferences() async {
+    try {
+      final dir = await _noBackupDir();
+      await dir.create(recursive: true);
+      final marker = File('${dir.path}/install_marker');
+      if (await marker.exists()) return;
+
+      final pref = await SharedPreferences.getInstance();
+      await pref.remove('show_tutorials');
+      for (final key in pref.getKeys().toList()) {
+        if (key.startsWith('tutorial_seen_')) {
+          await pref.remove(key);
+        }
+      }
+      await marker.writeAsString(DateTime.now().toIso8601String());
+    } catch (_) {}
+  }
+
+  static Future<void> _clearAllTutorialSeen(SharedPreferences pref) async {
+    for (final key in pref.getKeys().toList()) {
+      if (key.startsWith('tutorial_seen_')) {
+        await pref.remove(key);
+      }
+    }
+  }
   static setTheme(theme) async {
     final pref = await SharedPreferences.getInstance();
     await pref.setString('theme', jsonEncode(theme));
@@ -163,6 +201,10 @@ class SavedPrefernces {
   }
 
   ///// Last Read Tracking
+
+  /// Called after the last-read position changes (used by the watch sync).
+  static void Function()? onLastReadChanged;
+
   static setLastRead(Map<String, dynamic> lastReadData) async {
     final pref = await SharedPreferences.getInstance();
     
@@ -178,6 +220,7 @@ class SavedPrefernces {
     }
     
     await pref.setString('lastRead', jsonEncode(lastReadData));
+    onLastReadChanged?.call();
   }
 
   static Future<Map<String, dynamic>?> getLastRead() async {
@@ -199,6 +242,7 @@ class SavedPrefernces {
         lastReadData['lastReadAyat'] = ayatNumber;
       }
       await pref.setString('lastRead', jsonEncode(lastReadData));
+      onLastReadChanged?.call();
     }
   }
 
@@ -211,6 +255,39 @@ class SavedPrefernces {
   static Future<String> getSelectedTranslation() async {
     final pref = await SharedPreferences.getInstance();
     return pref.getString('selectedTranslation') ?? 'irfan';
+  }
+
+  ///// Selected Quran reciter (everyayah folder id)
+  static Future<void> setSelectedReciterId(String id) async {
+    final pref = await SharedPreferences.getInstance();
+    await pref.setString('selected_reciter_id', id);
+  }
+
+  static Future<String> getSelectedReciterId() async {
+    final pref = await SharedPreferences.getInstance();
+    return pref.getString('selected_reciter_id') ?? 'alafasy_128';
+  }
+
+  ///// Daily Ayah notification
+  static Future<void> setDailyAyahEnabled(bool enabled) async {
+    final pref = await SharedPreferences.getInstance();
+    await pref.setBool('daily_ayah_enabled', enabled);
+  }
+
+  static Future<bool> getDailyAyahEnabled() async {
+    final pref = await SharedPreferences.getInstance();
+    return pref.getBool('daily_ayah_enabled') ?? true;
+  }
+
+  /// "HH:mm", 24-hour.
+  static Future<void> setDailyAyahTime(String time) async {
+    final pref = await SharedPreferences.getInstance();
+    await pref.setString('daily_ayah_time', time);
+  }
+
+  static Future<String> getDailyAyahTime() async {
+    final pref = await SharedPreferences.getInstance();
+    return pref.getString('daily_ayah_time') ?? '08:00';
   }
 
   ///// Hijri Offset
@@ -269,9 +346,8 @@ class SavedPrefernces {
     final pref = await SharedPreferences.getInstance();
     await pref.setBool('show_tutorials', show);
     if (show) {
-      // If the user re-enables tutorials, clear the 'seen' flags so they play again ONCE
-      await pref.remove('tutorial_seen_home');
-      await pref.remove('tutorial_seen_tasbeeh');
+      // Re-enable: clear every screen's "seen" flag so guides play again.
+      await _clearAllTutorialSeen(pref);
     }
   }
 

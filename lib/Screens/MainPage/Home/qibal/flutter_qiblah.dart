@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_compass/flutter_compass.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -54,12 +55,13 @@ class QiblahDirection {
 
   bool get isFacingQibla => degreesToQibla.abs() < 8;
 
+  /// flutter_compass reports accuracy in degrees. On iOS it comes from the
+  /// system; on Android it is 15 / 30 / 45 for high / medium / low sensor
+  /// status, and null while the status is unknown or unreliable.
   bool get needsCalibration {
     final a = accuracy;
     if (a == null) return false;
-    if (a <= 1) return true;
-    if (!Platform.isAndroid && a >= 25) return true;
-    return false;
+    return a >= (Platform.isAndroid ? 45 : 25);
   }
 }
 
@@ -83,52 +85,49 @@ class QiblahError implements Exception {
 class FlutterQiblah {
   FlutterQiblah._();
 
-  /// Lightweight check — does not keep a long subscription that can break the EventChannel.
+  static const _sensors = MethodChannel('iqra/qibla_sensors');
+
+  /// Asks the OS which sensors exist instead of timing the first compass
+  /// event: slow sensors used to miss a 3 s deadline and be called
+  /// unsupported, while phones with no magnetometer passed because
+  /// flutter_compass still emits a constant heading of 0 for them.
+  /// A compass that exists but never reports is caught by the compass
+  /// screen's own timeout.
   static Future<CompassSupportStatus> checkCompassSupport() async {
+    if (FlutterCompass.events == null) return CompassSupportStatus.unsupported;
+    if (!Platform.isAndroid) return CompassSupportStatus.supported;
     try {
-      if (FlutterCompass.events == null) {
+      final caps = await _sensors.invokeMapMethod<String, bool>('capabilities');
+      if (caps == null) return CompassSupportStatus.supported;
+      final hasMagnetometer = caps['magnetometer'] ?? false;
+      final hasRotationVector = caps['rotationVector'] ?? false;
+      final hasAccelerometer = caps['accelerometer'] ?? false;
+      if (!hasMagnetometer) return CompassSupportStatus.unsupported;
+      if (!hasRotationVector && !hasAccelerometer) {
         return CompassSupportStatus.unsupported;
       }
-
-      // Peek one event with a short timeout, then cancel immediately.
-      final completer = Completer<CompassSupportStatus>();
-      StreamSubscription<CompassEvent>? sub;
-      Timer? timer;
-
-      timer = Timer(const Duration(seconds: 3), () {
-        sub?.cancel();
-        if (!completer.isCompleted) {
-          completer.complete(CompassSupportStatus.unsupported);
-        }
-      });
-
-      sub = FlutterCompass.events!.listen(
-        (event) {
-          if (event.heading == null) return;
-          timer?.cancel();
-          sub?.cancel();
-          if (completer.isCompleted) return;
-
-          final accuracy = event.accuracy;
-          if (accuracy != null && Platform.isAndroid && accuracy <= 0) {
-            completer.complete(CompassSupportStatus.needsCalibration);
-          } else {
-            completer.complete(CompassSupportStatus.supported);
-          }
-        },
-        onError: (_) {
-          timer?.cancel();
-          sub?.cancel();
-          if (!completer.isCompleted) {
-            completer.complete(CompassSupportStatus.unknownError);
-          }
-        },
-        cancelOnError: true,
-      );
-
-      return completer.future;
+      return CompassSupportStatus.supported;
+    } on MissingPluginException {
+      return CompassSupportStatus.supported;
     } catch (_) {
       return CompassSupportStatus.unknownError;
+    }
+  }
+
+  /// Degrees to add to an Android compass heading (magnetic north) to get a
+  /// heading from true north, which is what the Qibla bearing uses.
+  /// iOS headings are already true headings, so this is 0 there.
+  static Future<double> magneticDeclination(Position position) async {
+    if (!Platform.isAndroid) return 0;
+    try {
+      final value = await _sensors.invokeMethod<double>('declination', {
+        'latitude': position.latitude,
+        'longitude': position.longitude,
+        'altitude': position.altitude,
+      });
+      return value ?? 0;
+    } catch (_) {
+      return 0;
     }
   }
 
@@ -175,12 +174,15 @@ class FlutterQiblah {
     return best;
   }
 
+  /// [heading] is the raw compass heading; [declination] converts it to
+  /// true north (see [magneticDeclination]).
   static QiblahDirection buildDirection({
     required double heading,
     required Position position,
+    double declination = 0,
     double? accuracy,
   }) {
-    final h = _normalize(heading);
+    final h = _normalize(heading + declination);
     final offset =
         Utils.getOffsetFromNorth(position.latitude, position.longitude);
     // Same formula as classic flutter_qiblah: needle rotation uses -qiblah.

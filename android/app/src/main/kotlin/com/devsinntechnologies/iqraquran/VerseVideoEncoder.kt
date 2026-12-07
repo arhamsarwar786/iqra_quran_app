@@ -34,6 +34,8 @@ class VerseVideoEncoder(private val channel: MethodChannel) : MethodChannel.Meth
         val frames: List<String>,
         val frameStartsMs: List<Long>,
         val audioPath: String?,
+        val audioStartMs: Long,
+        val audioEndMs: Long?,
         val durationMs: Long,
         val zoomTo: Float,
         val outputPath: String,
@@ -57,6 +59,8 @@ class VerseVideoEncoder(private val channel: MethodChannel) : MethodChannel.Meth
             frames = call.argument<List<String>>("frames")!!,
             frameStartsMs = call.argument<List<Number>>("frameStartsMs")!!.map { it.toLong() },
             audioPath = call.argument<String>("audioPath"),
+            audioStartMs = call.argument<Number>("audioStartMs")?.toLong() ?: 0L,
+            audioEndMs = call.argument<Number>("audioEndMs")?.toLong(),
             durationMs = call.argument<Number>("durationMs")?.toLong() ?: 0L,
             zoomTo = call.argument<Number>("zoomTo")?.toFloat() ?: 1f,
             outputPath = call.argument<String>("outputPath")!!,
@@ -77,11 +81,14 @@ class VerseVideoEncoder(private val channel: MethodChannel) : MethodChannel.Meth
     private fun progress(value: Double) = main.post { channel.invokeMethod("progress", value) }
 
     private fun encode(job: Job) {
-        val audio = job.audioPath?.let { transcodeAudio(it) }
+        val audio = job.audioPath?.let {
+            transcodeAudio(it, job.audioStartMs, job.audioEndMs)
+        }
         progress(0.15)
-        // Hold the last frame briefly after the recitation ends.
+        // Hold the last frame after the recitation. durationMs can ask for a
+        // longer hold so a long verse can rest on its translation.
         val durationUs = if (audio != null) {
-            maxOf(audio.durationUs, job.frameStartsMs.last() * 1000) + 600_000
+            maxOf(audio.durationUs + 600_000, job.durationMs * 1000)
         } else {
             maxOf(job.durationMs, job.frameStartsMs.last()) * 1000
         }
@@ -177,7 +184,8 @@ class VerseVideoEncoder(private val channel: MethodChannel) : MethodChannel.Meth
     // ------------------------------------------------------------------ audio
 
     // MP4 needs AAC, and recitations are MP3: decode to PCM, then encode.
-    private fun transcodeAudio(path: String): Track {
+    // [startMs]/[endMs] keeps only that window (Al-Fatiha 6/7 share one file).
+    private fun transcodeAudio(path: String, startMs: Long = 0L, endMs: Long? = null): Track {
         val extractor = MediaExtractor()
         extractor.setDataSource(path)
         val trackIndex = (0 until extractor.trackCount).firstOrNull {
@@ -187,6 +195,11 @@ class VerseVideoEncoder(private val channel: MethodChannel) : MethodChannel.Meth
         val inputFormat = extractor.getTrackFormat(trackIndex)
         var sampleRate = inputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
         var channels = inputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+        val startUs = startMs * 1000L
+        val endUs = endMs?.times(1000L)
+        if (startUs > 0) {
+            extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        }
 
         val pcm = ByteArrayOutputStream()
         val decoder = MediaCodec.createDecoderByType(inputFormat.getString(MediaFormat.KEY_MIME)!!)
@@ -200,7 +213,7 @@ class VerseVideoEncoder(private val channel: MethodChannel) : MethodChannel.Meth
                     val index = decoder.dequeueInputBuffer(10_000)
                     if (index >= 0) {
                         val size = extractor.readSampleData(decoder.getInputBuffer(index)!!, 0)
-                        if (size < 0) {
+                        if (size < 0 || (endUs != null && extractor.sampleTime > endUs + 200_000)) {
                             decoder.queueInputBuffer(index, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             inputDone = true
                         } else {
@@ -221,7 +234,9 @@ class VerseVideoEncoder(private val channel: MethodChannel) : MethodChannel.Meth
                     }
                 } else if (index >= 0) {
                     val buffer = decoder.getOutputBuffer(index)!!
-                    if (info.size > 0) {
+                    // Keep only PCM that falls inside the requested window.
+                    val pts = info.presentationTimeUs
+                    if (info.size > 0 && pts + info.size >= startUs && (endUs == null || pts < endUs)) {
                         val bytes = ByteArray(info.size)
                         buffer.position(info.offset)
                         buffer.get(bytes)

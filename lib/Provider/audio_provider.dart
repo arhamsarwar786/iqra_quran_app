@@ -58,14 +58,13 @@ class AudioProvider extends ChangeNotifier {
   String? get currentAyahId =>
       currentAyahIds.isEmpty ? null : currentAyahIds.first;
 
-  /// Whether [ayatId] is in the recording playing now. Covers recordings that
-  /// span two on-screen verses (Al-Fatiha 6-7).
+  /// Whether [ayatId] is the verse being recited now.
   bool isReciting(String? ayatId) =>
       ayatId != null && currentAyahIds.contains(ayatId);
 
   bool get isBismillah => currentAyahNumber == 0;
 
-  /// e.g. "5", or "6–7" when one recording covers two verses.
+  /// e.g. "5".
   String get currentAyahLabel =>
       _item?.extras?['ayahLabel'] as String? ?? '${currentAyahNumber ?? ''}';
   String get currentSurahName => _item?.album ?? "";

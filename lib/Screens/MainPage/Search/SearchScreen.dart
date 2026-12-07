@@ -5,10 +5,13 @@ import 'package:iqra/Provider/audio_provider.dart';
 import 'package:iqra/Provider/quran_data_provider.dart';
 import 'package:iqra/Provider/theme_provider.dart';
 import 'package:iqra/Models/aya_list_model.dart';
+import 'package:iqra/Models/surah_metadata_model.dart';
+import 'package:iqra/Screens/MainPage/Quran/Quranview.dart';
 import 'package:iqra/Screens/MainPage/Quran/verse_detail_screen.dart';
 import 'package:iqra/widgets.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import 'dart:developer' as dev;
 
@@ -20,7 +23,11 @@ class SearchScreen extends StatefulWidget {
 }
 
 class _SearchScreenState extends State<SearchScreen> {
+  static const _recentKey = 'quran_search_recent_v1';
+  static const _maxRecent = 8;
+
   final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
   final stt.SpeechToText _speech = stt.SpeechToText();
   final AudioPlayer _audioPlayer = AudioPlayer();
 
@@ -30,15 +37,85 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _searchTafseer = true;
 
   List<Aya> _results = [];
+  List<SurahMetadata> _surahMatches = [];
+  List<String> _recentSearches = [];
   bool _isSearching = false;
   Timer? _debounce;
   int? _playingIndex;
+
+  // Discover content — Urdu words that exist widely in translations
+  static const _urduTopics = [
+    'اللہ',
+    'جنت',
+    'صبر',
+    'رحمت',
+    'ایمان',
+    'ہدایت',
+    'دعا',
+    'نور',
+    'شکر',
+    'تقویٰ',
+  ];
+
+  static const _arabicWords = [
+    'الرحمن',
+    'صبر',
+    'نور',
+    'جنة',
+    'هدى',
+    'الصلاة',
+    'الرحيم',
+  ];
+
+  static const List<Map<String, String>> _verseJumps = [
+    {'ref': '2:255', 'label': 'آیۃ الکرسی'},
+    {'ref': '36:1', 'label': 'یٰس'},
+    {'ref': '67:1', 'label': 'الملک'},
+    {'ref': '112:1', 'label': 'الاخلاص'},
+    {'ref': '1:1', 'label': 'الفاتحہ'},
+    {'ref': '18:1', 'label': 'الکہف'},
+  ];
+
+  static const List<Map<String, Object>> _popularSurahs = [
+    {'id': 1, 'ar': 'الفاتحہ', 'en': 'Al-Fatiha'},
+    {'id': 36, 'ar': 'یٰس', 'en': 'Ya-Sin'},
+    {'id': 55, 'ar': 'الرحمٰن', 'en': 'Ar-Rahman'},
+    {'id': 67, 'ar': 'الملک', 'en': 'Al-Mulk'},
+    {'id': 18, 'ar': 'الکہف', 'en': 'Al-Kahf'},
+    {'id': 56, 'ar': 'الواقعہ', 'en': "Al-Waqi'ah"},
+  ];
 
   @override
   void initState() {
     super.initState();
     _searchController.addListener(_onSearchChanged);
     _requestMicrophonePermission();
+    _loadRecent();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchFocus.requestFocus();
+    });
+  }
+
+  Future<void> _loadRecent() async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = prefs.getStringList(_recentKey) ?? [];
+    if (mounted) setState(() => _recentSearches = list);
+  }
+
+  Future<void> _saveRecent(String query) async {
+    final q = query.trim();
+    if (q.length < 2) return;
+    final prefs = await SharedPreferences.getInstance();
+    final next = [q, ..._recentSearches.where((e) => e != q)].take(_maxRecent);
+    final list = next.toList();
+    await prefs.setStringList(_recentKey, list);
+    if (mounted) setState(() => _recentSearches = list);
+  }
+
+  Future<void> _clearRecent() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_recentKey);
+    if (mounted) setState(() => _recentSearches = []);
   }
 
   Future<void> _requestMicrophonePermission() async {
@@ -52,71 +129,115 @@ class _SearchScreenState extends State<SearchScreen> {
   void dispose() {
     _searchController.removeListener(_onSearchChanged);
     _searchController.dispose();
+    _searchFocus.dispose();
     _debounce?.cancel();
     _audioPlayer.dispose();
-
     super.dispose();
+  }
+
+  bool _looksLikeVerseRef(String q) {
+    final t = q.trim();
+    return RegExp(r'^\d+\s*[:：\-]\s*\d+$').hasMatch(t) ||
+        RegExp(r'^\d+\s+\d+$').hasMatch(t);
   }
 
   void _onSearchChanged() {
     if (_debounce?.isActive ?? false) _debounce!.cancel();
 
     final query = _searchController.text.trim();
-    if (query.length >= 2) {
-      if (mounted) {
-        setState(() {
-          _isSearching = true;
-        });
-      }
+    final ready = query.length >= 2 || _looksLikeVerseRef(query);
+    if (ready) {
+      if (mounted) setState(() => _isSearching = true);
     } else {
       if (mounted) {
         setState(() {
           _isSearching = false;
           _results = [];
+          _surahMatches = [];
         });
       }
     }
 
-    _debounce = Timer(const Duration(milliseconds: 500), () {
+    _debounce = Timer(const Duration(milliseconds: 380), () {
       _performSearch(_searchController.text);
     });
   }
 
-  Future<void> _performSearch(String query) async {
-    if (query.trim().length < 2) {
+  Future<void> _performSearch(String query, {bool saveRecent = false}) async {
+    final trimmed = query.trim();
+    final ready = trimmed.length >= 2 || _looksLikeVerseRef(trimmed);
+    if (!ready) {
       if (mounted) {
         setState(() {
           _results = [];
+          _surahMatches = [];
+          _isSearching = false;
         });
       }
       return;
     }
 
-    if (mounted) {
-      setState(() {
-        _isSearching = true;
-      });
-    }
+    if (mounted) setState(() => _isSearching = true);
 
     final quranProvider =
         Provider.of<QuranDataProvider>(context, listen: false);
     final results = await quranProvider.searchQuran(
-      query.trim(),
+      trimmed,
       searchArabic: _searchArabic,
       searchTranslation: _searchTranslation,
       searchTafseer: _searchTafseer,
     );
+    final surahs = quranProvider.searchSurahs(trimmed);
 
     if (mounted) {
       setState(() {
         _results = results;
+        _surahMatches = surahs;
         _isSearching = false;
       });
+    }
+    if (saveRecent) await _saveRecent(trimmed);
+  }
+
+  void _applyQuery(String tip, {bool save = true}) {
+    _searchController.text = tip;
+    _searchController.selection = TextSelection.fromPosition(
+      TextPosition(offset: tip.length),
+    );
+    _performSearch(tip, saveRecent: save);
+  }
+
+  void _openSurah(SurahMetadata surah, {int? ayah}) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => QuranView(
+          suratNumber: surah.surahId,
+          ayatCount: surah.ayas,
+          surahName: surah.name,
+          targetAyatNumber: ayah,
+        ),
+      ),
+    );
+  }
+
+  void _openPopularSurah(int id, String arabicName) {
+    final provider = context.read<QuranDataProvider>();
+    final meta = provider.getSurahMetadata(id);
+    if (meta != null) {
+      _openSurah(meta);
+    } else {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => QuranView(
+            suratNumber: id,
+            surahName: arabicName,
+          ),
+        ),
+      );
     }
   }
 
   void _listen() async {
-    // Check microphone permission before listening
     var status = await Permission.microphone.status;
 
     if (status.isPermanentlyDenied) {
@@ -127,7 +248,7 @@ class _SearchScreenState extends State<SearchScreen> {
     if (status.isDenied) {
       status = await Permission.microphone.request();
       if (!status.isGranted) {
-        dev.log("Microphone permission denied");
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
               content:
@@ -137,7 +258,6 @@ class _SearchScreenState extends State<SearchScreen> {
       }
     }
 
-    // Proactive initialization
     bool available = await _speech.initialize(
       onStatus: (val) => dev.log("Speech status: $val"),
       onError: (val) => dev.log("Speech error: ${val.errorMsg}"),
@@ -145,8 +265,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
     if (available) {
       _showVoiceSearchDialog();
-    } else {
-      dev.log("Speech recognition not available on this device");
+    } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
             content: Text("Speech recognition is not available or disabled")),
@@ -166,7 +285,7 @@ class _SearchScreenState extends State<SearchScreen> {
           speech: _speech,
           onSearch: (text) {
             _searchController.text = text;
-            _performSearch(text);
+            _performSearch(text, saveRecent: true);
           },
         );
       },
@@ -210,7 +329,6 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Future<void> _playRecitation(Aya aya, int index) async {
     try {
-      dev.log("Attempting to play recitation for Aya ID: ${aya.ayatId}");
       if (_playingIndex == index) {
         await _audioPlayer.stop();
         if (mounted) setState(() => _playingIndex = null);
@@ -219,14 +337,12 @@ class _SearchScreenState extends State<SearchScreen> {
 
       if (mounted) setState(() => _playingIndex = index);
 
-      // Pause the main recitation so the preview is not heard over it.
       final recitation = context.read<AudioProvider>();
       if (recitation.isPlaying) await recitation.pausePlayback();
 
       final String audioUrl =
           QuranDataProvider.recitationUrl(aya.surahId, aya.ayatNumber);
 
-      dev.log("Loading URL: $audioUrl");
       await _audioPlayer.setUrl(audioUrl);
       _audioPlayer.play();
 
@@ -236,7 +352,6 @@ class _SearchScreenState extends State<SearchScreen> {
         }
       });
     } catch (e) {
-      dev.log("Audio playback error: $e");
       if (mounted) {
         setState(() => _playingIndex = null);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -248,23 +363,40 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
+  String? _bestTranslation(Aya aya, String query) {
+    final q = query.toLowerCase();
+    final candidates = [
+      aya.tarjumaIrfan,
+      aya.tarjumaHind,
+      aya.tarjumaPak,
+    ];
+    for (final t in candidates) {
+      if (t != null && t.isNotEmpty && t.toLowerCase().contains(q)) {
+        return t;
+      }
+    }
+    return aya.tarjumaIrfan?.isNotEmpty == true
+        ? aya.tarjumaIrfan
+        : (aya.tarjumaHind?.isNotEmpty == true
+            ? aya.tarjumaHind
+            : aya.tarjumaPak);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Provider.of<ThemeProvider>(context);
     final quranProvider = Provider.of<QuranDataProvider>(context);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
+      backgroundColor: const Color(0xFFF7F8FA),
       appBar: customAppBar(context, "SEARCH QURAN"),
       body: SafeArea(
         child: Column(
           children: [
-            const SizedBox(height: 10),
             _buildSearchField(theme),
             _buildFilterChips(theme),
-            const SizedBox(height: 10),
             Expanded(
-              child: _buildResultsList(theme, quranProvider),
+              child: _buildBody(theme, quranProvider),
             ),
           ],
         ),
@@ -274,35 +406,53 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _buildSearchField(ThemeProvider theme) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: theme.selectedTheme.withOpacity(0.14)),
           boxShadow: [
             BoxShadow(
-              color: theme.selectedTheme.withOpacity(0.1),
-              blurRadius: 15,
-              offset: const Offset(0, 8),
+              color: theme.selectedTheme.withOpacity(0.07),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
         child: TextField(
           controller: _searchController,
-          style: const TextStyle(fontSize: 16, color: Colors.black87),
+          focusNode: _searchFocus,
+          textInputAction: TextInputAction.search,
+          style: TextStyle(
+            fontSize: 16,
+            color: Colors.black87,
+            fontFamily: theme.urduFontFamily,
+          ),
           decoration: InputDecoration(
-            hintText: "Search Arabic or Translation...",
-            hintStyle: TextStyle(color: Colors.grey.withOpacity(0.6)),
-            prefixIcon: Icon(Icons.search, color: theme.selectedTheme),
+            hintText: "سورہ، آیت (2:255)، عربی یا اردو لفظ…",
+            hintStyle: TextStyle(
+              color: Colors.grey.withOpacity(0.7),
+              fontFamily: theme.urduFontFamily,
+              fontSize: 14,
+            ),
+            prefixIcon: Icon(Icons.search_rounded, color: theme.selectedTheme),
             suffixIcon: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (_searchController.text.isNotEmpty)
                   IconButton(
                     icon: const Icon(Icons.clear, size: 20),
-                    onPressed: () => _searchController.clear(),
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() {
+                        _results = [];
+                        _surahMatches = [];
+                      });
+                    },
                   ),
                 IconButton(
+                  tooltip: 'Voice search',
                   icon: Icon(_isListening ? Icons.mic : Icons.mic_none,
                       color: _isListening ? Colors.red : theme.selectedTheme),
                   onPressed: _listen,
@@ -311,9 +461,9 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
             border: InputBorder.none,
             contentPadding:
-                const EdgeInsets.symmetric(vertical: 15, horizontal: 20),
+                const EdgeInsets.symmetric(vertical: 15, horizontal: 12),
           ),
-          onSubmitted: _performSearch,
+          onSubmitted: (q) => _performSearch(q, saveRecent: true),
         ),
       ),
     );
@@ -322,16 +472,16 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget _buildFilterChips(ThemeProvider theme) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       child: Row(
         children: [
-          _filterChip("Arabic", _searchArabic,
+          _filterChip("Arabic · عربی", _searchArabic,
               (val) => setState(() => _searchArabic = val), theme),
-          const SizedBox(width: 5),
-          _filterChip("Translation", _searchTranslation,
+          const SizedBox(width: 8),
+          _filterChip("Tarjuma · ترجمہ", _searchTranslation,
               (val) => setState(() => _searchTranslation = val), theme),
-          const SizedBox(width: 5),
-          _filterChip("Tafseer", _searchTafseer,
+          const SizedBox(width: 8),
+          _filterChip("Tafseer · تفسیر", _searchTafseer,
               (val) => setState(() => _searchTafseer = val), theme),
         ],
       ),
@@ -341,19 +491,19 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget _filterChip(String label, bool selected, Function(bool) onSelected,
       ThemeProvider theme) {
     return FilterChip(
-      padding: EdgeInsets.all(0),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       label: Text(label),
       selected: selected,
       onSelected: (val) {
         onSelected(val);
         _performSearch(_searchController.text);
       },
-      selectedColor: theme.selectedTheme.withOpacity(0.2),
+      selectedColor: theme.selectedTheme.withOpacity(0.18),
       checkmarkColor: theme.selectedTheme,
       labelStyle: TextStyle(
-        fontSize: 10,
+        fontSize: 12,
         color: selected ? theme.selectedTheme : Colors.grey[700],
-        fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+        fontWeight: selected ? FontWeight.bold : FontWeight.w500,
       ),
       backgroundColor: Colors.white,
       shape: RoundedRectangleBorder(
@@ -364,65 +514,412 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  Widget _buildResultsList(
-      ThemeProvider theme, QuranDataProvider quranProvider) {
+  Widget _buildBody(ThemeProvider theme, QuranDataProvider quranProvider) {
+    final query = _searchController.text.trim();
+    final ready = query.length >= 2 || _looksLikeVerseRef(query);
+
+    if (!ready) {
+      return _buildDiscover(theme, quranProvider);
+    }
+
     if (_isSearching) {
       return Center(
         child: CircularProgressIndicator(color: theme.selectedTheme),
       );
     }
 
-    if (_results.isEmpty) {
-      if (_searchController.text.length < 2) {
-        return _buildEmptyState(
-            "Type a keyword to search", Icons.search_outlined, theme);
-      }
-      return _buildEmptyState(
-          "No results found for '${_searchController.text}'",
-          Icons.sentiment_dissatisfied,
-          theme);
+    if (_results.isEmpty && _surahMatches.isEmpty) {
+      return _buildNoResults(theme, query);
     }
 
-    return Column(
+    return SelectionArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 28),
+        children: [
+          if (_surahMatches.isNotEmpty) ...[
+            _sectionHeader(
+              theme,
+              'Surahs · سورتیں',
+              '${_surahMatches.length}',
+            ),
+            const SizedBox(height: 8),
+            ..._surahMatches.take(8).map((s) => _buildSurahCard(s, theme)),
+            const SizedBox(height: 16),
+          ],
+          if (_results.isNotEmpty) ...[
+            _sectionHeader(
+              theme,
+              'Ayahs · آیات',
+              '${_results.length} found',
+            ),
+            const SizedBox(height: 8),
+            ...List.generate(_results.length, (index) {
+              final aya = _results[index];
+              final surah = quranProvider
+                  .getSurahMetadata(int.parse(aya.surahId ?? "1"));
+              final isPlaying = _playingIndex == index;
+              return _buildResultCard(
+                  aya, surah, theme, quranProvider, index, isPlaying, query);
+            }),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionHeader(ThemeProvider theme, String title, String count) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Row(
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: Colors.grey[800],
+              fontSize: 15,
+            ),
+          ),
+          const Spacer(),
+          Text(
+            count,
+            style: TextStyle(
+              color: theme.selectedTheme,
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSurahCard(SurahMetadata surah, ThemeProvider theme) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: theme.selectedTheme.withOpacity(0.12)),
+      ),
+      child: ListTile(
+        onTap: () {
+          _saveRecent(_searchController.text.trim());
+          _openSurah(surah);
+        },
+        leading: CircleAvatar(
+          backgroundColor: theme.selectedTheme.withOpacity(0.12),
+          child: Text(
+            '${surah.surahId}',
+            style: TextStyle(
+              color: theme.selectedTheme,
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+            ),
+          ),
+        ),
+        title: Text(
+          surah.name,
+          textAlign: TextAlign.right,
+          style: TextStyle(
+            fontFamily: theme.arabicFontFamily,
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        subtitle: Text(
+          '${surah.tname} · ${surah.ename} · ${surah.ayas} ayat',
+          style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+        ),
+        trailing: Icon(Icons.chevron_right, color: theme.selectedTheme),
+      ),
+    );
+  }
+
+  Widget _buildDiscover(ThemeProvider theme, QuranDataProvider quranProvider) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          child: Row(
-            children: [
-              Text(
-                "Search Results",
-                style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Colors.grey[800],
-                    fontSize: 16),
+        _howToCard(theme),
+        if (_recentSearches.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          _rowTitle(
+            theme,
+            'Recent · حالیہ',
+            action: TextButton(
+              onPressed: _clearRecent,
+              child: Text(
+                'Clear',
+                style: TextStyle(color: Colors.grey[600], fontSize: 12),
               ),
-              const Spacer(),
-              Text(
-                "${_results.length} found",
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final r in _recentSearches)
+                ActionChip(
+                  avatar: Icon(Icons.history, size: 16, color: theme.selectedTheme),
+                  label: Text(r),
+                  backgroundColor: Colors.white,
+                  side: BorderSide(color: theme.selectedTheme.withOpacity(0.2)),
+                  labelStyle: TextStyle(
+                    fontFamily: theme.urduFontFamily,
+                    color: const Color(0xFF212121),
+                    fontSize: 13,
+                  ),
+                  onPressed: () => _applyQuery(r, save: true),
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 20),
+        _rowTitle(theme, 'Jump to verse · آیت کھولیں'),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final v in _verseJumps)
+              ActionChip(
+                label: Text('${v['ref']}  ${v['label']}'),
+                backgroundColor: theme.selectedTheme.withOpacity(0.08),
+                side: BorderSide(color: theme.selectedTheme.withOpacity(0.25)),
+                labelStyle: TextStyle(
+                  fontFamily: theme.urduFontFamily,
+                  color: theme.selectedTheme,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                ),
+                onPressed: () => _applyQuery(v['ref']!, save: true),
+              ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        _rowTitle(theme, 'Popular Surahs · مشہور سورتیں'),
+        const SizedBox(height: 8),
+        ..._popularSurahs.map((s) {
+          final id = s['id'] as int;
+          final ar = s['ar'] as String;
+          final en = s['en'] as String;
+          return Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.grey.withOpacity(0.15)),
+            ),
+            child: ListTile(
+              dense: true,
+              onTap: () => _openPopularSurah(id, ar),
+              leading: CircleAvatar(
+                radius: 18,
+                backgroundColor: theme.selectedTheme.withOpacity(0.1),
+                child: Text(
+                  '$id',
+                  style: TextStyle(
+                    color: theme.selectedTheme,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              title: Text(
+                ar,
+                textAlign: TextAlign.right,
                 style: TextStyle(
-                    color: theme.selectedTheme, fontWeight: FontWeight.bold),
+                  fontFamily: theme.arabicFontFamily,
+                  fontSize: 17,
+                ),
+              ),
+              subtitle: Text(en, style: const TextStyle(fontSize: 12)),
+              trailing: Icon(Icons.menu_book_rounded,
+                  color: theme.selectedTheme.withOpacity(0.7), size: 20),
+            ),
+          );
+        }),
+        const SizedBox(height: 12),
+        _rowTitle(theme, 'Urdu topics · اردو موضوعات'),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final tip in _urduTopics)
+              ActionChip(
+                label: Text(tip),
+                backgroundColor: Colors.white,
+                side: BorderSide(color: theme.selectedTheme.withOpacity(0.22)),
+                labelStyle: TextStyle(
+                  fontFamily: theme.urduFontFamily,
+                  color: theme.selectedTheme,
+                  fontWeight: FontWeight.w600,
+                ),
+                onPressed: () => _applyQuery(tip),
+              ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        _rowTitle(theme, 'Arabic words · عربی الفاظ'),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final tip in _arabicWords)
+              ActionChip(
+                label: Text(tip),
+                backgroundColor: Colors.white,
+                side: BorderSide(color: Colors.grey.withOpacity(0.3)),
+                labelStyle: TextStyle(
+                  fontFamily: theme.arabicFontFamily,
+                  color: Colors.grey[800],
+                  fontSize: 15,
+                ),
+                onPressed: () => _applyQuery(tip),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _howToCard(ThemeProvider theme) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            theme.selectedTheme.withOpacity(0.14),
+            theme.selectedTheme.withOpacity(0.04),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: theme.selectedTheme.withOpacity(0.18)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.tips_and_updates_rounded,
+                  color: theme.selectedTheme, size: 22),
+              const SizedBox(width: 8),
+              Text(
+                'How to search',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                  color: theme.selectedTheme,
+                ),
               ),
             ],
           ),
-        ),
-        Expanded(
-          child: SelectionArea(
-            child: ListView.builder(
-              itemCount: _results.length,
-              padding: const EdgeInsets.fromLTRB(5, 0, 5, 20),
-              itemBuilder: (context, index) {
-                final aya = _results[index];
-                final surah = quranProvider
-                    .getSurahMetadata(int.parse(aya.surahId ?? "1"));
-                final isPlaying = _playingIndex == index;
-                final query = _searchController.text.trim();
+          const SizedBox(height: 12),
+          _tipLine(theme, '2:255', 'Open a verse by number (Surah:Ayah)'),
+          _tipLine(theme, 'Yasin / یٰس', 'Find a Surah by name'),
+          _tipLine(theme, 'جنت · صبر', 'Search Urdu translation words'),
+          _tipLine(theme, 'الرحمن', 'Search Arabic Quran text'),
+          _tipLine(theme, '🎤', 'Tap mic for Urdu voice search'),
+        ],
+      ),
+    );
+  }
 
-                return _buildResultCard(
-                    aya, surah, theme, quranProvider, index, isPlaying, query);
-              },
+  Widget _tipLine(ThemeProvider theme, String sample, String desc) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.85),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              sample,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+                color: theme.selectedTheme,
+                fontFamily: theme.urduFontFamily,
+              ),
             ),
           ),
-        )
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              desc,
+              style: TextStyle(fontSize: 13, color: Colors.grey[800], height: 1.3),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _rowTitle(ThemeProvider theme, String title, {Widget? action}) {
+    return Row(
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 15,
+            color: const Color(0xFF212121),
+          ),
+        ),
+        const Spacer(),
+        if (action != null) action,
+      ],
+    );
+  }
+
+  Widget _buildNoResults(ThemeProvider theme, String query) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 40, 24, 24),
+      children: [
+        Icon(Icons.search_off_rounded,
+            size: 56, color: theme.selectedTheme.withOpacity(0.45)),
+        const SizedBox(height: 16),
+        Text(
+          "No results for '$query'",
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            color: Colors.grey[800],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Try a Surah name, Arabic word, Urdu word, or verse like 2:255.\n'
+          'Turn filters on/off above if needed.',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 13, color: Colors.grey[600], height: 1.4),
+        ),
+        const SizedBox(height: 20),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final tip in ['2:255', 'جنت', 'الرحمن', 'Yasin'])
+              ActionChip(
+                label: Text(tip),
+                onPressed: () => _applyQuery(tip),
+                backgroundColor: Colors.white,
+                side: BorderSide(color: theme.selectedTheme.withOpacity(0.25)),
+                labelStyle: TextStyle(color: theme.selectedTheme),
+              ),
+          ],
+        ),
       ],
     );
   }
@@ -447,7 +944,6 @@ class _SearchScreenState extends State<SearchScreen> {
     List<TextSpan> spans = [];
     int start = 0;
 
-    // FIRST PASS: Exact literal case-insensitive match (Best for Urdu/English)
     final lowerText = text.toLowerCase();
     final lowerQuery = query.toLowerCase();
     int literalIdx = lowerText.indexOf(lowerQuery);
@@ -479,7 +975,6 @@ class _SearchScreenState extends State<SearchScreen> {
       );
     }
 
-    // SECOND PASS: Robust Arabic Regex Matrix (Best for Arabic with diacritics)
     String diacritics =
         r'[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u06DF-\u06E4\u06E7-\u06E8\u06EA-\u06EB]*';
     StringBuffer regexBuf = StringBuffer();
@@ -505,7 +1000,6 @@ class _SearchScreenState extends State<SearchScreen> {
 
     final matches = regex.allMatches(text);
     if (matches.isEmpty) {
-      // Fallback if no robust match
       return Text(text, style: style, textAlign: align, maxLines: maxLines);
     }
 
@@ -536,34 +1030,36 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _buildResultCard(
       Aya aya,
-      var surah,
+      SurahMetadata? surah,
       ThemeProvider theme,
       QuranDataProvider quranProvider,
       int index,
       bool isPlaying,
       String query) {
+    final translation = _bestTranslation(aya, query);
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 15, left: 0, right: 0),
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
-            color: theme.selectedTheme.withOpacity(0.15), width: 1.5),
+            color: theme.selectedTheme.withOpacity(0.14), width: 1.2),
         boxShadow: [
           BoxShadow(
-            color: theme.selectedTheme.withOpacity(0.1),
-            blurRadius: 15,
-            spreadRadius: 2,
-            offset: const Offset(0, 5),
+            color: theme.selectedTheme.withOpacity(0.06),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(18),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
             onTap: () {
+              _saveRecent(query);
               push(
                 context,
                 VerseDetailScreen(
@@ -574,8 +1070,7 @@ class _SearchScreenState extends State<SearchScreen> {
               );
             },
             child: Padding(
-              padding: const EdgeInsets.only(
-                  top: 15, bottom: 10, left: 10, right: 20),
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -583,19 +1078,10 @@ class _SearchScreenState extends State<SearchScreen> {
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 6),
+                            horizontal: 12, vertical: 5),
                         decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              theme.selectedTheme.withOpacity(0.15),
-                              theme.selectedTheme.withOpacity(0.05),
-                            ],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                              color: theme.selectedTheme.withOpacity(0.2)),
+                          color: theme.selectedTheme.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                         child: Row(
                           children: [
@@ -605,44 +1091,56 @@ class _SearchScreenState extends State<SearchScreen> {
                             Text(
                               "${surah?.name ?? ""} : ${aya.ayatNumber}",
                               style: TextStyle(
-                                color: theme.selectedTheme.withOpacity(0.9),
+                                color: theme.selectedTheme,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13,
+                                fontFamily: theme.arabicFontFamily,
                               ),
                             ),
                           ],
                         ),
                       ),
                       const Spacer(),
+                      IconButton(
+                        tooltip: 'Play ayah',
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(
+                          isPlaying
+                              ? Icons.stop_circle_outlined
+                              : Icons.play_circle_outline,
+                          color: theme.selectedTheme,
+                        ),
+                        onPressed: () => _playRecitation(aya, index),
+                      ),
                       Icon(Icons.open_in_new_rounded,
-                          size: 18, color: Colors.grey[400]),
+                          size: 16, color: Colors.grey[400]),
                     ],
                   ),
-                  const SizedBox(height: 18),
+                  const SizedBox(height: 10),
                   _buildHighlightedText(
                     aya.arabicText,
                     query,
                     TextStyle(
-                      fontSize: 26,
+                      fontSize: 24,
                       fontFamily: theme.arabicFontFamily,
-                      height: 1.6,
+                      height: 1.55,
                       color: const Color(0xFF1E272E),
                     ),
                     theme,
                     TextAlign.right,
                   ),
                   if (_searchTranslation &&
-                      (aya.tarjumaIrfan?.isNotEmpty ?? false)) ...[
+                      (translation?.isNotEmpty ?? false)) ...[
                     Padding(
-                      padding: const EdgeInsets.only(top: 16),
+                      padding: const EdgeInsets.only(top: 12),
                       child: _buildHighlightedText(
-                        aya.tarjumaIrfan!,
+                        translation!,
                         query,
                         TextStyle(
-                          fontSize: 17,
+                          fontSize: 16,
                           fontFamily: theme.urduFontFamily,
                           color: const Color(0xFF485460),
-                          height: 1.5,
+                          height: 1.45,
                         ),
                         theme,
                         TextAlign.right,
@@ -651,42 +1149,31 @@ class _SearchScreenState extends State<SearchScreen> {
                   ],
                   if (_searchTafseer &&
                       (aya.withoutHtmlTafseer?.isNotEmpty ?? false)) ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     Container(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: theme.selectedTheme.withOpacity(0.04),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                            color: theme.selectedTheme.withOpacity(0.1)),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              Text(
-                                "Tafseer Highlight",
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: theme.selectedTheme.withOpacity(0.7),
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                              const SizedBox(width: 5),
-                              Icon(Icons.info_outline_rounded,
-                                  size: 12,
-                                  color: theme.selectedTheme.withOpacity(0.7)),
-                            ],
+                          Text(
+                            "تفسیر",
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: theme.selectedTheme.withOpacity(0.75),
+                              fontFamily: theme.urduFontFamily,
+                            ),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 4),
                           _buildHighlightedText(
                             _getTafseerSnippet(aya.withoutHtmlTafseer!, query),
                             query,
                             TextStyle(
-                              fontSize: 14,
+                              fontSize: 13,
                               color: const Color(0xFF576574),
                               fontFamily: theme.urduFontFamily,
                               height: 1.4,
@@ -723,7 +1210,6 @@ class _SearchScreenState extends State<SearchScreen> {
           : fullTafseer;
     }
 
-    // FIRST PASS: Exact literal case-insensitive match (Best for Urdu/English)
     int literalIdx = fullTafseer.toLowerCase().indexOf(query.toLowerCase());
     if (literalIdx != -1) {
       int start = literalIdx - 80;
@@ -739,7 +1225,6 @@ class _SearchScreenState extends State<SearchScreen> {
       return snippet;
     }
 
-    // SECOND PASS: Robust Arabic Regex Matrix
     String diacritics =
         r'[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u06DF-\u06E4\u06E7-\u06E8\u06EA-\u06EB]*';
     StringBuffer regexBuf = StringBuffer();
@@ -762,7 +1247,6 @@ class _SearchScreenState extends State<SearchScreen> {
 
     final match = regex.firstMatch(fullTafseer);
     if (match != null) {
-      // Create a context window of ~180 characters around the match
       int start = match.start - 80;
       int end = match.end + 100;
 
@@ -770,35 +1254,15 @@ class _SearchScreenState extends State<SearchScreen> {
       if (end > fullTafseer.length) end = fullTafseer.length;
 
       String snippet = fullTafseer.substring(start, end);
-
-      // Add ellipses safely
       if (start > 0) snippet = "...$snippet";
       if (end < fullTafseer.length) snippet = "$snippet...";
 
       return snippet;
     }
 
-    // Fallback if match not found specifically in Tafseer
     return fullTafseer.length > 180
         ? "${fullTafseer.substring(0, 180)}..."
         : fullTafseer;
-  }
-
-  Widget _buildEmptyState(String message, IconData icon, ThemeProvider theme) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, size: 80, color: Colors.grey[300]),
-          const SizedBox(height: 20),
-          Text(
-            message,
-            style: TextStyle(color: Colors.grey[500], fontSize: 16),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
   }
 }
 
@@ -828,7 +1292,7 @@ class _VoiceSearchDialogState extends State<_VoiceSearchDialog> {
     _focusNode = FocusNode();
     _focusNode.addListener(() {
       if (_focusNode.hasFocus) {
-        widget.speech.stop(); // Stop listening if user starts editing
+        widget.speech.stop();
       }
     });
     _startListening();
@@ -844,7 +1308,7 @@ class _VoiceSearchDialogState extends State<_VoiceSearchDialog> {
 
   void _startListening() {
     widget.speech.listen(
-      localeId: "ur-PK", // Exclusively track Urdu
+      localeId: "ur-PK",
       onResult: (val) {
         if (!_focusNode.hasFocus) {
           setState(() {
@@ -854,7 +1318,6 @@ class _VoiceSearchDialogState extends State<_VoiceSearchDialog> {
             );
           });
 
-          // Automatically search when the user completes the sentence
           if (val.finalResult && val.recognizedWords.trim().isNotEmpty) {
             Future.delayed(const Duration(milliseconds: 500), () {
               if (mounted) {
@@ -891,13 +1354,11 @@ class _VoiceSearchDialogState extends State<_VoiceSearchDialog> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Animated Microphone & Waves
                 SizedBox(
                   height: 100,
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
-                      // Animated pulse circles
                       _PulseCircle(level: _level, color: theme.selectedTheme),
                       Container(
                         decoration: BoxDecoration(
@@ -922,7 +1383,6 @@ class _VoiceSearchDialogState extends State<_VoiceSearchDialog> {
                   ),
                 ),
                 const SizedBox(height: 25),
-                // Text Feed (Editable)
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 15, vertical: 5),
@@ -935,7 +1395,7 @@ class _VoiceSearchDialogState extends State<_VoiceSearchDialog> {
                     controller: _controller,
                     focusNode: _focusNode,
                     textAlign: TextAlign.center,
-                    textDirection: TextDirection.rtl, // Right-to-Left for Urdu
+                    textDirection: TextDirection.rtl,
                     maxLines: 3,
                     style: TextStyle(
                         fontSize: 22,
@@ -950,7 +1410,6 @@ class _VoiceSearchDialogState extends State<_VoiceSearchDialog> {
                   ),
                 ),
                 const SizedBox(height: 30),
-                // Actions
                 Row(
                   children: [
                     Expanded(
@@ -998,8 +1457,6 @@ class _PulseCircle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // level is usually between -10 and 10 or 0 and 10 depending on package
-    // Normalizing it for scale
     double scale = 1.0 + (level.abs() / 15.0).clamp(0.0, 1.0);
 
     return TweenAnimationBuilder<double>(

@@ -203,48 +203,56 @@ class _KDSBottomSheetContentState extends State<_KDSBottomSheetContent> {
                                   height: 1.8,
                                 ),
                               ),
-                              const SizedBox(height: 30),
-                              Container(
-                                padding: const EdgeInsets.all(20),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(20),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withOpacity(0.03),
-                                      blurRadius: 10,
-                                      offset: const Offset(0, 5),
-                                    ),
-                                  ],
-                                  border: Border.all(
-                                      color:
-                                          bloc.selectedTheme.withOpacity(0.05)),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      "Translation",
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                        color: bloc.selectedTheme,
-                                        letterSpacing: 0.5,
+                              if (item.translation.trim().isNotEmpty) ...[
+                                const SizedBox(height: 30),
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(20),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(20),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withOpacity(0.03),
+                                        blurRadius: 10,
+                                        offset: const Offset(0, 5),
                                       ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Text(
-                                      item.translation,
-                                      style: TextStyle(
-                                        fontSize: bloc.urduFontSize - 3,
-                                        fontFamily: bloc.urduFontFamily,
-                                        color: Colors.black87,
-                                        height: 1.6,
+                                    ],
+                                    border: Border.all(
+                                        color: bloc.selectedTheme
+                                            .withOpacity(0.05)),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Text(
+                                        "ترجمہ · Translation",
+                                        textAlign: TextAlign.right,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          color: bloc.selectedTheme,
+                                          letterSpacing: 0.5,
+                                          fontFamily: bloc.urduFontFamily,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(height: 10),
+                                      Text(
+                                        item.translation,
+                                        textAlign: TextAlign.right,
+                                        textDirection: TextDirection.rtl,
+                                        style: TextStyle(
+                                          fontSize: bloc.urduFontSize,
+                                          fontFamily: bloc.urduFontFamily,
+                                          color: Colors.black87,
+                                          height: 1.6,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
+                              ],
                             ],
                           ),
                         ),

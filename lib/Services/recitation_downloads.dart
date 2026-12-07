@@ -10,9 +10,11 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import '../Helper/preference/saved_preferences.dart';
 import '../Models/aya_list_model.dart';
 import '../Provider/quran_data_provider.dart';
 import 'recitation_playlist.dart';
+import 'reciter_catalog.dart';
 
 enum DownloadKind { surah, para, quran }
 
@@ -114,6 +116,7 @@ class RecitationDownloads extends ChangeNotifier {
   final StreamController<String> _messages = StreamController.broadcast();
 
   Directory? _dir;
+  Reciter _reciter = ReciterCatalog.defaultReciter;
   final Set<String> _saved = {};
   int _bytes = 0;
   final Map<String, List<String>> _filesByTarget = {};
@@ -124,6 +127,7 @@ class RecitationDownloads extends ChangeNotifier {
   // resume by themselves when it comes back.
   final Map<String, _Job> _paused = {};
   final List<String> _finished = [];
+  bool _connectivityBound = false;
 
   Timer? _notifyTimer;
   DateTime _lastNotification = DateTime.fromMillisecondsSinceEpoch(0);
@@ -131,17 +135,54 @@ class RecitationDownloads extends ChangeNotifier {
   /// Short messages for the app to show, e.g. when a download finishes.
   Stream<String> get messages => _messages.stream;
 
-  /// Bytes of recitation saved on the device.
+  /// Bytes of recitation saved on the device for the current qari.
   int get storageBytes => _bytes;
   int get savedFiles => _saved.length;
   bool get isRunning => _active != null;
   String? get activeTitle => _active?.title;
   DownloadTarget? get activeTarget => _active?.target;
   int get queuedCount => _queue.length;
+  Reciter get reciter => _reciter;
+  String get reciterName => _reciter.name;
 
   Future<void> init() async {
     try {
-      _dir = await _recitationDirectory();
+      final id = await SavedPrefernces.getSelectedReciterId();
+      _reciter = ReciterCatalog.byId(id);
+      RecitationPlaylist.setReciter(_reciter);
+    } catch (_) {}
+    await _openFolder(_reciter);
+    // Startup no longer waits for this scan; show what it found.
+    notifyListeners();
+    // A previous session may have been killed mid-download.
+    _cancelNotification();
+    if (!_connectivityBound) {
+      _connectivityBound = true;
+      Connectivity().onConnectivityChanged.listen((results) {
+        if (results.any((r) => r != ConnectivityResult.none)) _resumePaused();
+      });
+    }
+  }
+
+  /// Points the offline store at [reciter]'s everyayah folder.
+  Future<void> setReciter(Reciter reciter) async {
+    if (_reciter.id == reciter.id && _dir != null) return;
+    final run = _activeRun;
+    cancelAll();
+    await run;
+    _reciter = reciter;
+    await _openFolder(reciter);
+    notifyListeners();
+  }
+
+  Future<void> _openFolder(Reciter reciter) async {
+    _saved.clear();
+    _bytes = 0;
+    _filesByTarget.clear();
+    _paused.clear();
+    _finished.clear();
+    try {
+      _dir = await _recitationDirectory(reciter.folder);
       await _dir!.create(recursive: true);
       await _excludeFromBackup(_dir!);
       await for (final entity in _dir!.list()) {
@@ -157,21 +198,17 @@ class RecitationDownloads extends ChangeNotifier {
       }
     } catch (e) {
       log('Recitation downloads unavailable: $e');
+      _dir = null;
     }
-    // A previous session may have been killed mid-download.
-    _cancelNotification();
-    Connectivity().onConnectivityChanged.listen((results) {
-      if (results.any((r) => r != ConnectivityResult.none)) _resumePaused();
-    });
   }
 
   // Android's no_backup folder and an iOS folder excluded from iCloud
   // backup: the recitation is about 1 GB and can always be downloaded again.
-  Future<Directory> _recitationDirectory() async {
+  Future<Directory> _recitationDirectory(String folder) async {
     final support = await getApplicationSupportDirectory();
     final base =
         Platform.isAndroid ? '${support.parent.path}/no_backup' : support.path;
-    return Directory('$base/recitation/Alafasy_128kbps');
+    return Directory('$base/recitation/$folder');
   }
 
   Future<void> _excludeFromBackup(Directory dir) async {
@@ -224,16 +261,18 @@ class RecitationDownloads extends ChangeNotifier {
   }
 
   List<String> _filesFor(DownloadTarget target, QuranDataProvider quran) {
-    final cached = _filesByTarget[target.key];
+    final cacheKey = '${_reciter.id}|${target.key}';
+    final cached = _filesByTarget[cacheKey];
     if (cached != null) return cached;
     final tracks = RecitationPlaylist.build(target.ayatsFrom(quran));
     final files = <String>{
-      // Small, so they come first: word-by-word data of each surah.
-      for (final track in tracks) _wordsFileName(track.surahId),
+      // Word timings exist only for Alafasy (Quran.com recitation 7).
+      if (_reciter.supportsFatihaClip)
+        for (final track in tracks) _wordsFileName(track.surahId),
       for (final track in tracks) _fileName(track.url),
     }.toList();
     // Only remembered once the Quran text has loaded.
-    if (files.isNotEmpty) _filesByTarget[target.key] = files;
+    if (files.isNotEmpty) _filesByTarget[cacheKey] = files;
     return files;
   }
 

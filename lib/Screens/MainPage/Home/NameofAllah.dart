@@ -35,6 +35,7 @@ class _NameofAllahState extends State<NameofAllah> {
       var data = await DefaultAssetBundle.of(context)
           .loadString("assets/json_data/name_of_Allah.json");
       names = nameOfAllahModelFromJson(data);
+      if (!mounted) return;
       setState(() {
         isLoading = false;
       });

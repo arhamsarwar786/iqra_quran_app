@@ -1,42 +1,22 @@
-import 'dart:math' show sin, cos, tan, atan;
-import 'package:vector_math/vector_math.dart' show radians, degrees;
+import 'dart:math' show atan2, cos, sin, tan;
+
+import 'package:vector_math/vector_math.dart' show degrees, radians;
 
 class Utils {
-  static final _deLa = radians(21.422487);
-  static final _deLo = radians(39.826206);
+  // The Kaaba.
+  static final _kaabaLat = radians(21.422487);
+  static final _kaabaLng = radians(39.826206);
 
+  /// Great-circle bearing from the given point to the Kaaba, in degrees
+  /// clockwise from true north, always in 0..360.
   static double getOffsetFromNorth(
       double currentLatitude, double currentLongitude) {
-    var laRad = radians(currentLatitude);
-    var loRad = radians(currentLongitude);
-
-    var toDegrees = degrees(atan(sin(_deLo - loRad) /
-        ((cos(laRad) * tan(_deLa)) - (sin(laRad) * cos(_deLo - loRad)))));
-    if (laRad > _deLa) {
-      if ((loRad > _deLo || loRad < radians(-180.0) + _deLo) &&
-          toDegrees > 0.0 &&
-          toDegrees <= 90.0) {
-        toDegrees += 180.0;
-      } else if (loRad <= _deLo &&
-          loRad >= radians(-180.0) + _deLo &&
-          toDegrees > -90.0 &&
-          toDegrees < 0.0) {
-        toDegrees += 180.0;
-      }
-    }
-    if (laRad < _deLa) {
-      if ((loRad > _deLo || loRad < radians(-180.0) + _deLo) &&
-          toDegrees > 0.0 &&
-          toDegrees < 90.0) {
-        toDegrees += 180.0;
-      }
-      if (loRad <= _deLo &&
-          loRad >= radians(-180.0) + _deLo &&
-          toDegrees > -90.0 &&
-          toDegrees <= 0.0) {
-        toDegrees += 180.0;
-      }
-    }
-    return toDegrees;
+    final lat = radians(currentLatitude);
+    final dLng = _kaabaLng - radians(currentLongitude);
+    final bearing = degrees(atan2(
+      sin(dLng),
+      cos(lat) * tan(_kaabaLat) - sin(lat) * cos(dLng),
+    ));
+    return (bearing + 360) % 360;
   }
 }

@@ -37,6 +37,7 @@ class _NameofMohammadState extends State<NameofMohammad> {
       final String response =
           await rootBundle.loadString('assets/json_data/name_of_Muh.json');
       final List<dynamic> data = json.decode(response);
+      if (!mounted) return;
       setState(() {
         namesOfMuhammad =
             data.map((json) => NameOfMuhammadModel.fromJson(json)).toList();

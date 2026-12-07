@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'recitation_downloads.dart';
@@ -17,22 +18,29 @@ class WordTiming {
   const WordTiming(this.word, this.startMs, this.endMs);
 }
 
-/// A verse's words with word-by-word timings for Mishary Rashid Alafasy's
-/// recitation, and that recitation as a local audio file.
+/// A verse's words with word-by-word timings and the selected qari's audio.
 ///
-/// Words and timings both come from Quran.com, so every timing points at the
-/// right word. To show the app's own text instead, use [timingsFor].
+/// Word timings prefer Quran.com segments for the selected qari (when that
+/// reciter has a mapped `quranComRecitationId`). Otherwise Alafasy segments
+/// are stretched to the selected recording length as a fallback.
 class VerseRecitation {
   final List<String> words;
   final List<WordTiming> timings;
   final File audio;
   final int durationMs;
 
+  /// When this verse is only part of [audio] (Al-Fatiha 6/7), the window to
+  /// keep. Times in [timings] are relative to this window (start at 0).
+  final int audioStartMs;
+  final int? audioEndMs;
+
   const VerseRecitation({
     required this.words,
     required this.timings,
     required this.audio,
     required this.durationMs,
+    this.audioStartMs = 0,
+    this.audioEndMs,
   });
 
   static const String _api = 'https://api.quran.com/api/v4';
@@ -50,20 +58,36 @@ class VerseRecitation {
 
     final hafsAyah = RecitationPlaylist.hafsAyahFor(surahId, appAyah);
     final downloads = RecitationDownloads.instance;
+    final reciter = RecitationPlaylist.currentReciter;
+    final timingId = reciter.quranComRecitationId ?? _alafasy;
+    final nativeTimings = reciter.quranComRecitationId != null;
 
-    // Words and timings saved with a downloaded surah, else from Quran.com.
+    // Words may come from a downloaded surah. Segments are only reused when
+    // they belong to this qari (downloads store Alafasy); otherwise fetch the
+    // selected qari's Quran.com timings so highlights match that voice.
     List rawWords;
     List rawSegments;
     final saved = (await downloads.savedWords(surahId))?[key];
-    if (saved != null) {
+    final savedSegments = saved?['segments'] as List? ?? const [];
+    final canReuseSavedSegments =
+        saved != null &&
+        savedSegments.isNotEmpty &&
+        (!nativeTimings || timingId == _alafasy);
+
+    if (saved != null && canReuseSavedSegments) {
       rawWords = saved['words'] as List;
-      rawSegments = saved['segments'] as List? ?? const [];
+      rawSegments = savedSegments;
+    } else if (saved != null) {
+      rawWords = saved['words'] as List;
+      rawSegments = await _segmentsFor(timingId, key);
     } else {
       final responses = await Future.wait([
         _getJson(
           '$_api/verses/by_key/$key?words=true&word_fields=text_indopak',
         ),
-        _getJson('$_api/recitations/$_alafasy/by_ayah/$key?fields=segments'),
+        _getJson(
+          '$_api/recitations/$timingId/by_ayah/$key?fields=segments',
+        ),
       ]);
       rawWords = [
         for (final w in (responses[0]['verse']['words'] as List))
@@ -72,6 +96,10 @@ class VerseRecitation {
       rawSegments =
           ((responses[1]['audio_files'] as List).first['segments'] as List?) ??
           const [];
+      // Native timing request returned nothing — try Alafasy as last resort.
+      if (rawSegments.isEmpty && timingId != _alafasy) {
+        rawSegments = await _segmentsFor(_alafasy, key);
+      }
     }
 
     // Positions are 1-based and also count the verse-end marker, which is
@@ -96,25 +124,137 @@ class VerseRecitation {
     }
     timings.sort((a, b) => a.startMs.compareTo(b.startMs));
 
-    // Quran.com serves the same recordings as everyayah.com, so a
-    // downloaded recitation is used as is.
+    // Selected qari's everyayah file (offline if downloaded).
     final recordingUrl = RecitationPlaylist.fileUrl(surahId, hafsAyah);
+    final folder = RecitationPlaylist.folder;
     final audio =
         downloads.savedFile(recordingUrl) ??
         await _download(
           recordingUrl,
-          'recitation_${key.replaceAll(':', '_')}.mp3',
+          // Include qari folder so switching reciter never reuses a stale MP3.
+          'recitation_${folder}_${key.replaceAll(':', '_')}.mp3',
         );
-    final durationMs = timings.isEmpty ? 0 : timings.last.endMs;
 
-    if (words.isEmpty) {
+    // Al-Fatiha 6 and 7 share one Hafs recording; keep only this half so
+    // share-video highlights match the selected verse (Alafasy clip only).
+    final clip = RecitationPlaylist.clipFor(surahId, appAyah);
+    var clipped = _clipToWindow(words, timings, clip[0], clip[1]);
+
+    // Fit timings onto the everyayah file length (native segments are usually
+    // within ~2s; Alafasy fallback needs a full stretch for other qaris).
+    final windowStart = clip[0] ?? 0;
+    final windowEnd = clip[1];
+    final fileMs = await _fileDurationMs(audio);
+    final playableMs = windowEnd != null
+        ? (windowEnd - windowStart).clamp(1, fileMs > 0 ? fileMs : windowEnd)
+        : (fileMs > windowStart ? fileMs - windowStart : fileMs);
+    if (playableMs > 0 && clipped.timings.isNotEmpty) {
+      clipped = _scaleToDuration(clipped, playableMs);
+    }
+
+    if (clipped.words.isEmpty) {
       throw const HttpException('No words found for this verse');
     }
     return VerseRecitation(
-      words: words,
-      timings: timings,
+      words: clipped.words,
+      timings: clipped.timings,
       audio: audio,
-      durationMs: durationMs,
+      durationMs: clipped.durationMs,
+      audioStartMs: windowStart,
+      audioEndMs: windowEnd,
+    );
+  }
+
+  static Future<List> _segmentsFor(int recitationId, String verseKey) async {
+    final json = await _getJson(
+      '$_api/recitations/$recitationId/by_ayah/$verseKey?fields=segments',
+    );
+    return ((json['audio_files'] as List).first['segments'] as List?) ??
+        const [];
+  }
+
+  /// Scales word windows so the last word ends at [targetMs].
+  static _ClippedRecitation _scaleToDuration(
+    _ClippedRecitation clipped,
+    int targetMs,
+  ) {
+    final source = clipped.durationMs <= 0
+        ? (clipped.timings.isEmpty ? 0 : clipped.timings.last.endMs)
+        : clipped.durationMs;
+    if (source <= 0 || targetMs <= 0) return clipped;
+    final scale = targetMs / source;
+    if ((scale - 1).abs() < 0.02) {
+      return _ClippedRecitation(clipped.words, clipped.timings, targetMs);
+    }
+    return _ClippedRecitation(
+      clipped.words,
+      [
+        for (final t in clipped.timings)
+          WordTiming(
+            t.word,
+            (t.startMs * scale).round(),
+            (t.endMs * scale).round(),
+          ),
+      ],
+      targetMs,
+    );
+  }
+
+  static Future<int> _fileDurationMs(File file) async {
+    final player = AudioPlayer();
+    try {
+      final duration = await player.setFilePath(file.path);
+      return duration?.inMilliseconds ?? 0;
+    } catch (_) {
+      return 0;
+    } finally {
+      await player.dispose();
+    }
+  }
+
+  /// Keeps only the words recited inside [[startMs], [endMs]), and shifts
+  /// their times so the clip starts at 0.
+  static _ClippedRecitation _clipToWindow(
+    List<String> words,
+    List<WordTiming> timings,
+    int? startMs,
+    int? endMs,
+  ) {
+    if (startMs == null && endMs == null) {
+      return _ClippedRecitation(
+        words,
+        timings,
+        timings.isEmpty ? 0 : timings.last.endMs,
+      );
+    }
+    final from = startMs ?? 0;
+    final to = endMs;
+    final kept = <WordTiming>[];
+    final usedWords = <int>{};
+    for (final t in timings) {
+      final mid = (t.startMs + t.endMs) / 2;
+      if (mid < from) continue;
+      if (to != null && mid >= to) continue;
+      kept.add(WordTiming(t.word, t.startMs - from, t.endMs - from));
+      usedWords.add(t.word);
+    }
+    if (kept.isEmpty) {
+      return _ClippedRecitation(
+        words,
+        const [],
+        (to ?? from) - from,
+      );
+    }
+    // Compact word indices onto the words that appear in this half.
+    final order = usedWords.toList()..sort();
+    final remap = {for (var i = 0; i < order.length; i++) order[i]: i};
+    return _ClippedRecitation(
+      [for (final i in order) words[i]],
+      [
+        for (final t in kept)
+          WordTiming(remap[t.word]!, t.startMs, t.endMs),
+      ],
+      kept.last.endMs,
     );
   }
 
@@ -240,4 +380,12 @@ class VerseRecitation {
     await file.writeAsBytes(response.bodyBytes, flush: true);
     return file;
   }
+}
+
+class _ClippedRecitation {
+  final List<String> words;
+  final List<WordTiming> timings;
+  final int durationMs;
+
+  const _ClippedRecitation(this.words, this.timings, this.durationMs);
 }

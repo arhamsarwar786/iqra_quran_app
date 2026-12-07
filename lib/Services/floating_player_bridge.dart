@@ -21,7 +21,8 @@ class FloatingPlayerBridge {
 
   /// Whether the listener wants the logo over other apps. It also needs the
   /// "Display over other apps" permission.
-  static final ValueNotifier<bool> enabled = ValueNotifier(true);
+  /// Off until the user opts in (and grants overlay permission).
+  static final ValueNotifier<bool> enabled = ValueNotifier(false);
 
   static AudioProvider? _audio;
   static QuranDataProvider? _quran;
@@ -48,7 +49,7 @@ class FloatingPlayerBridge {
     _channel.setMethodCallHandler(_onCall);
     try {
       final prefs = await SharedPreferences.getInstance();
-      enabled.value = prefs.getBool(_enabledKey) ?? true;
+      enabled.value = prefs.getBool(_enabledKey) ?? false;
     } catch (_) {}
     await _invoke('setEnabled', enabled.value);
     audio.addListener(_push);

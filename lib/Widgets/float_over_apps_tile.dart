@@ -45,6 +45,21 @@ class _FloatOverAppsTileState extends State<FloatOverAppsTile>
     if (granted && _enableOnReturn) {
       _enableOnReturn = false;
       await FloatingPlayerBridge.setEnabled(true);
+      return;
+    }
+    if (!granted && _enableOnReturn) {
+      _enableOnReturn = false;
+      await FloatingPlayerBridge.setEnabled(false);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Overlay permission was not granted. Turn on '
+            '"Display over other apps" for IQRA QURAN, then try again.',
+          ),
+          duration: Duration(seconds: 4),
+        ),
+      );
     }
   }
 
@@ -54,7 +69,10 @@ class _FloatOverAppsTileState extends State<FloatOverAppsTile>
       await FloatingPlayerBridge.setEnabled(false);
       return;
     }
-    if (_granted) {
+    final granted = await FloatingPlayerBridge.canDrawOverlays();
+    if (!mounted) return;
+    setState(() => _granted = granted);
+    if (granted) {
       await FloatingPlayerBridge.setEnabled(true);
       return;
     }

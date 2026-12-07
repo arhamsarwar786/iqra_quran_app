@@ -1,3 +1,4 @@
+import 'package:iqra/Widgets/intro_back_guard.dart';
 import 'dart:developer';
 
 import 'package:iqra/Models/aya_list_model.dart';
@@ -8,6 +9,9 @@ import 'package:iqra/Screens/MainPage/Calendar/CalendarScreen.dart';
 import 'package:iqra/Screens/MainPage/Quran/Quranview.dart';
 import 'package:iqra/Screens/MainPage/Quran/verse_detail_screen.dart';
 import 'package:iqra/Screens/MainPage/Search/SearchScreen.dart';
+import 'package:iqra/Widgets/feature_tips_strip.dart';
+import 'package:iqra/Widgets/home_search_learn.dart';
+import 'package:iqra/Widgets/ramadan_countdown_card.dart';
 import 'package:iqra/Screens/MainPage/Dua/dua_screen.dart';
 import 'package:iqra/Screens/MainPage/Home/azan/PrayerTime.dart';
 import 'package:iqra/Screens/MainPage/Home/qibal/qibla.dart';
@@ -41,6 +45,9 @@ class Home extends StatefulWidget {
   static final GlobalKey<ScaffoldState> scaffoldKey =
       GlobalKey<ScaffoldState>();
 
+  /// Starts the home App Guide from the drawer (or anywhere).
+  static Future<void> Function()? startAppGuide;
+
   @override
   State<Home> createState() => _HomeState();
 }
@@ -48,14 +55,20 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   final ScrollController _scrollController = ScrollController();
   final List<GlobalKey> _introKeys = List.generate(9, (index) => GlobalKey());
-  bool _scrolledStep7 = false;
+  bool _scrolledStep6 = false;
   bool _scrolledStep8 = false;
-  bool _isScrolled = false;
+  final ValueNotifier<bool> _isScrolled = ValueNotifier<bool>(false);
+  /// Bumped to remount [Intro] so flutter_intro re-registers steps.
+  /// Home rebuilds wipe Intro's in-memory step map — remount fixes App Guide.
+  int _introEpoch = 0;
+  bool _pendingAppGuide = false;
+  int _appGuideRetries = 0;
 
   @override
   void initState() {
     tz.initializeTimeZones();
     super.initState();
+    Home.startAppGuide = _startAppGuide;
 
     // Pre-load prayer data and sync Hijri date for the user's region.
     Future.microtask(() async {
@@ -77,58 +90,122 @@ class _HomeState extends State<Home> {
     });
 
     _scrollController.addListener(() {
-      if (_scrollController.offset > 40 && !_isScrolled) {
-        setState(() => _isScrolled = true);
-      } else if (_scrollController.offset <= 40 && _isScrolled) {
-        setState(() => _isScrolled = false);
+      final scrolled = _scrollController.offset > 40;
+      if (_isScrolled.value != scrolled) {
+        _isScrolled.value = scrolled;
       }
     });
 
-    // Start intro after a delay to ensure the UI and all steps are ready
-    Future.delayed(const Duration(milliseconds: 500), () async {
-      if (mounted) {
-        bool showTuts = await SavedPrefernces.getShowTutorials();
-        bool hasSeen = await SavedPrefernces.hasSeenTutorial('home');
-        if (showTuts && !hasSeen) {
-          final introContext = Home.scaffoldKey.currentContext;
-          if (introContext != null) {
-            try {
-              // Force discovery of all steps in the ScrollView
-              Intro.of(introContext).start();
-              await SavedPrefernces.markTutorialSeen('home');
-            } catch (e) {
-              debugPrint("Failed to start intro: $e");
-            }
-          }
+    // First-launch home steppers — wait until the scaffold and steps are built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeStartHomeIntro();
+    });
+  }
+
+  Future<void> _maybeStartHomeIntro() async {
+    // Splash → home transition + layout of IntroStepBuilders need a beat.
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    if (!mounted) return;
+
+    final showTuts = await SavedPrefernces.getShowTutorials();
+    final hasSeen = await SavedPrefernces.hasSeenTutorial('home');
+    if (!showTuts || hasSeen) return;
+
+    await _startAppGuide();
+  }
+
+  /// Remount Intro (fresh step registration), then start via [onWidgetLoad].
+  Future<void> _startAppGuide() async {
+    if (!mounted) return;
+
+    _scrolledStep6 = false;
+    _scrolledStep8 = false;
+
+    if (_scrollController.hasClients) {
+      try {
+        await _scrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      } catch (_) {}
+    }
+    if (!mounted) return;
+
+    _pendingAppGuide = true;
+    _appGuideRetries = 0;
+    setState(() => _introEpoch++);
+
+    // Fallback if onWidgetLoad does not fire (steps already mounted).
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (!mounted || !_pendingAppGuide) return;
+    _tryStartPendingGuide();
+  }
+
+  void _tryStartPendingGuide() {
+    if (!_pendingAppGuide || !mounted) return;
+    // Next frame: all IntroStepBuilders for this epoch have registered.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_pendingAppGuide || !mounted) return;
+      final ctx = Home.scaffoldKey.currentContext;
+      if (ctx == null || !ctx.mounted) return;
+      try {
+        final intro = Intro.of(ctx);
+        intro.start(reset: true);
+        if (intro.status.isOpen) {
+          _pendingAppGuide = false;
+          _appGuideRetries = 0;
+          SavedPrefernces.markTutorialSeen('home');
+        } else if (_appGuideRetries < 3) {
+          // Steps were empty — remount so registration retries.
+          _appGuideRetries++;
+          debugPrint(
+              'App guide did not open; remounting Intro ($_appGuideRetries)');
+          setState(() => _introEpoch++);
+        } else {
+          _pendingAppGuide = false;
+          debugPrint('App guide failed after retries');
         }
+      } catch (e) {
+        debugPrint('App guide start failed: $e');
       }
     });
   }
 
   @override
   void dispose() {
+    if (identical(Home.startAppGuide, _startAppGuide)) {
+      Home.startAppGuide = null;
+    }
+    _isScrolled.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    Size size = MediaQuery.of(context).size;
-    var bloc = context.watch<ThemeProvider>();
-    var quranProvider = context.watch<QuranDataProvider>();
+    final size = MediaQuery.of(context).size;
 
-    Aya? _randomAyat = quranProvider.currentRandomAyat;
+    // Keep [Intro] above provider watches. Watching here used to recreate Intro
+    // on every theme/data tick and wipe registered guide steps (App Guide no-op).
+    return Intro(
+      key: ValueKey<int>(_introEpoch),
+      maskColor: Colors.black.withOpacity(0.8),
+      child: IntroBackGuard(
+        child: Builder(
+          builder: (context) {
+            final bloc = context.watch<ThemeProvider>();
+            final quranProvider = context.watch<QuranDataProvider>();
+            final Aya? randomAyat = quranProvider.currentRandomAyat;
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
-        systemNavigationBarColor: bloc.selectedTheme,
-        systemNavigationBarIconBrightness: Brightness.light,
-      ),
-      child: Intro(
-        maskColor: Colors.black.withOpacity(0.8),
-        child: Scaffold(
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: SystemUiOverlayStyle(
+                statusBarColor: Colors.transparent,
+                statusBarIconBrightness: Brightness.light,
+                systemNavigationBarColor: bloc.selectedTheme,
+                systemNavigationBarIconBrightness: Brightness.light,
+              ),
+              child: Scaffold(
           backgroundColor: bloc.selectedSecondary,
           floatingActionButtonLocation:
               FloatingActionButtonLocation.centerDocked,
@@ -138,13 +215,23 @@ class _HomeState extends State<Home> {
           key: Home.scaffoldKey,
           drawer: const Darwerr(),
           resizeToAvoidBottomInset: false,
-          appBar: AppBar(
-            backgroundColor: _isScrolled
+          appBar: PreferredSize(
+            preferredSize: const Size.fromHeight(kToolbarHeight),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _isScrolled,
+              builder: (context, scrolled, _) {
+                return AppBar(
+            backgroundColor: scrolled
                 ? bloc.selectedTheme.withOpacity(0.95)
                 : Colors.transparent,
-            elevation: _isScrolled ? 2 : 0,
+            elevation: scrolled ? 2 : 0,
             leading: IntroStepBuilder(
               order: 1,
+              onWidgetLoad: () {
+                if (_pendingAppGuide) {
+                  _tryStartPendingGuide();
+                }
+              },
               overlayBuilder: (params) => buildIntroOverlay(params,
                   "Open this menu to find Settings, Help, and more about Iqra Quran."),
               builder: (context, key) => IconButton(
@@ -152,19 +239,19 @@ class _HomeState extends State<Home> {
                   onPressed: () => Home.scaffoldKey.currentState!.openDrawer(),
                   icon: const Icon(Icons.menu)),
             ),
+            // A full-width search bar between the menu and the info button.
+            titleSpacing: 0,
+            title: IntroStepBuilder(
+              order: 3,
+              overlayBuilder: (params) => buildIntroOverlay(params,
+                  "Instantly search for any Surah, Verse, or topic in the Holy Quran."),
+              builder: (context, key) => HomeSearchBar(
+                key: key,
+                onTap: () => push(context, const SearchScreen()),
+              ),
+            ),
             actions: [
-              IntroStepBuilder(
-                order: 3,
-                overlayBuilder: (params) => buildIntroOverlay(params,
-                    "Instantly search for any Surah, Verse, or topic in the Holy Quran."),
-                builder: (context, key) => AnimatedSearchIcon(
-                  actionKey: key,
-                  onTap: () => push(context, const SearchScreen()),
-                ),
-              ),
-              const SizedBox(
-                width: 10,
-              ),
+              const SizedBox(width: 10),
               IntroStepBuilder(
                 order: 2,
                 overlayBuilder: (params) => buildIntroOverlay(params,
@@ -182,27 +269,29 @@ class _HomeState extends State<Home> {
               ),
               const SizedBox(width: 10)
             ],
+          );
+              },
+            ),
           ),
           body: SingleChildScrollView(
             controller: _scrollController,
             child: Column(
               children: [
                 SearchInQuaran(size: size, bloc: bloc),
-                const SizedBox(height: 5),
-                // Removed redundant prayerQiblaList since items are now in the grid
-                const SizedBox(height: 10),
                 IntroStepBuilder(
-                  order: 6,
+                  order: 5,
                   overlayBuilder: (params) => buildIntroOverlay(params,
                       "Quickly access the Hijri Calendar, Tasbeeh counter, Kalimas, and Duas."),
                   builder: (context, key) =>
                       screensList(context, size, bloc, key: key),
                 ),
                 const SizedBox(height: 10),
+                const FeatureTipsStrip(),
+                const RamadanCountdownCard(),
                 // const HajjLiveCard(),
                 // const SizedBox(height: 10),
                 IntroStepBuilder(
-                  order: 7,
+                  order: 6,
                   getOverlayPosition: (
                       {required offset, required screenSize, required size}) {
                     return OverlayPosition(
@@ -214,11 +303,11 @@ class _HomeState extends State<Home> {
                   },
                   overlayBuilder: (params) {
                     WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (!_scrolledStep7 &&
-                          _introKeys[7].currentContext != null) {
-                        _scrolledStep7 = true;
+                      if (!_scrolledStep6 &&
+                          _introKeys[6].currentContext != null) {
+                        _scrolledStep6 = true;
                         Scrollable.ensureVisible(
-                          _introKeys[7].currentContext!,
+                          _introKeys[6].currentContext!,
                           duration: const Duration(milliseconds: 400),
                           curve: Curves.easeInOut,
                           alignment: 0.3,
@@ -302,8 +391,8 @@ class _HomeState extends State<Home> {
                     );
                   },
                   builder: (context, key) => Container(
-                    key: _introKeys[7],
-                    child: quranDailyVerse(context, size, bloc, _randomAyat,
+                    key: _introKeys[6],
+                    child: quranDailyVerse(context, size, bloc, randomAyat,
                         key: key),
                   ),
                 ),
@@ -311,6 +400,9 @@ class _HomeState extends State<Home> {
               ],
             ),
           ),
+        ),
+            );
+          },
         ),
       ),
     );
@@ -920,88 +1012,6 @@ class _HomeState extends State<Home> {
   // }
 }
 
-class AnimatedSearchIcon extends StatefulWidget {
-  final Key? actionKey;
-  final VoidCallback onTap;
-
-  const AnimatedSearchIcon({Key? key, this.actionKey, required this.onTap})
-      : super(key: key);
-
-  @override
-  State<AnimatedSearchIcon> createState() => _AnimatedSearchIconState();
-}
-
-class _AnimatedSearchIconState extends State<AnimatedSearchIcon>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-  late Animation<double> _borderOpacityAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1500),
-    )..repeat(reverse: true);
-
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 1.15).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
-
-    _borderOpacityAnimation = Tween<double>(begin: 0.25, end: 0.75).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        return InkWell(
-          key: widget.actionKey,
-          onTap: widget.onTap,
-          borderRadius: BorderRadius.circular(25),
-          child: Container(
-            height: 40,
-            width: 40,
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.22),
-              borderRadius: BorderRadius.circular(25),
-              border: Border.all(
-                color: Colors.white.withOpacity(_borderOpacityAnimation.value),
-                width: 2.0, // Bold border
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.white.withOpacity(0.15 * _controller.value),
-                  blurRadius: 10 * _controller.value,
-                  spreadRadius: 2 * _controller.value,
-                )
-              ],
-            ),
-            child: Transform.scale(
-              scale: _scaleAnimation.value,
-              child: const Icon(
-                Icons.search_rounded,
-                color: Colors.white,
-                size: 24, // Bold/larger size
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
 class SearchInQuaran extends StatefulWidget {
   const SearchInQuaran({Key? key, this.size, this.bloc}) : super(key: key);
   final Size? size;
@@ -1013,22 +1023,24 @@ class SearchInQuaran extends StatefulWidget {
 
 class _SearchInQuaranState extends State<SearchInQuaran> {
   Timer? _timer;
-  DateTime _now = DateTime.now();
+  // Ticks every second for the countdown. A notifier rather than setState:
+  // only the banner's text listens, and the photo/gradient layers behind it
+  // sit in RepaintBoundaries so they aren't repainted every second.
+  final ValueNotifier<DateTime> _clock = ValueNotifier(DateTime.now());
+  DateTime get _now => _clock.value;
 
   @override
   void initState() {
     super.initState();
-    // Periodic update for the countdown string
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) {
-        setState(() => _now = DateTime.now());
-      }
+      _clock.value = DateTime.now();
     });
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _clock.dispose();
     super.dispose();
   }
 
@@ -1036,6 +1048,13 @@ class _SearchInQuaranState extends State<SearchInQuaran> {
   Widget build(BuildContext context) {
     final bloc = widget.bloc!;
     final size = widget.size!;
+    return ValueListenableBuilder<DateTime>(
+      valueListenable: _clock,
+      builder: (context, _, __) => _banner(context, bloc, size),
+    );
+  }
+
+  Widget _banner(BuildContext context, ThemeProvider bloc, Size size) {
     final today = HijriService.toHijri(_now, bloc.hijriOffset);
 
     return Consumer<PrayerProvider>(
@@ -1079,17 +1098,20 @@ class _SearchInQuaranState extends State<SearchInQuaran> {
           child: Stack(
             children: [
               // ── Mosque background image ──────────────────────────────
-              SizedBox(
-                width: size.width,
-                height: topPad + 250,
-                child: Image.asset(
-                  "assets/images/Rectangle 3.png",
-                  fit: BoxFit.cover,
-                  alignment: Alignment.topCenter,
+              RepaintBoundary(
+                child: SizedBox(
+                  width: size.width,
+                  height: topPad + 250,
+                  child: Image.asset(
+                    "assets/images/Rectangle 3.png",
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                    gaplessPlayback: true,
+                  ),
                 ),
               ),
               // ── Theme gradient overlay ───────────────────────────────
-              Container(
+              RepaintBoundary(child: Container(
                 width: size.width,
                 height: topPad + 250,
                 decoration: BoxDecoration(
@@ -1102,7 +1124,7 @@ class _SearchInQuaranState extends State<SearchInQuaran> {
                     ],
                   ),
                 ),
-              ),
+              )),
               // ── Mosque icon watermark ────────────────────────────────
               Positioned(
                 right: -25,
@@ -1304,14 +1326,16 @@ class _SearchInQuaranState extends State<SearchInQuaran> {
                                   isCurrent = true;
                                 }
 
-                                String formattedTime =
-                                    prayer["time"].toString();
-                                try {
-                                  final dt =
-                                      DateFormat("h:mm a").parse(formattedTime);
-                                  formattedTime =
-                                      DateFormat("HH:mm").format(dt);
-                                } catch (_) {}
+                                // Match the device's 12h / 24h preference.
+                                final use24 =
+                                    MediaQuery.alwaysUse24HourFormatOf(
+                                        context);
+                                final DateTime? when =
+                                    prayer["dateTime"] as DateTime?;
+                                final String formattedTime = when != null
+                                    ? DateFormat(use24 ? 'HH:mm' : 'h:mm a')
+                                        .format(when)
+                                    : prayer["time"].toString();
 
                                 IconData icon;
                                 switch (name.toLowerCase()) {

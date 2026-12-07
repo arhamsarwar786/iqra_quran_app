@@ -23,6 +23,8 @@ import '../../../Provider/audio_provider.dart';
 import '../../../Widgets/audio_controller_overlay.dart';
 import '../../../Widgets/reader_bottom_bar.dart';
 import 'learn_tajweed_screen.dart';
+import '../../../Utils/feature_flags.dart';
+import '../../../Utils/share_quran.dart';
 import '../../../Utils/recitation_reveal.dart';
 
 class ParaArabicScreen extends StatefulWidget {
@@ -741,12 +743,22 @@ class _ParaArabicScreenState extends State<ParaArabicScreen>
         ),
       ],
       trailing: [
-        ReaderBarItem(
-          highlight: true,
-          icon: Icon(Icons.school_rounded, color: bloc.selectedTheme, size: 22),
-          label: 'Learn',
-          onTap: _openLearn,
-        ),
+        if (FeatureFlags.enableLearnQuran)
+          ReaderBarItem(
+            highlight: true,
+            icon:
+                Icon(Icons.school_rounded, color: bloc.selectedTheme, size: 22),
+            label: 'Learn',
+            onTap: _openLearn,
+          )
+        else
+          ReaderBarItem(
+            highlight: true,
+            icon: Icon(Icons.ios_share_rounded,
+                color: bloc.selectedTheme, size: 22),
+            label: 'Share',
+            onTap: _openShareVisibleAyah,
+          ),
         ReaderBarItem(
           icon:
               const Icon(Icons.settings_rounded, color: Colors.white, size: 26),
@@ -757,9 +769,40 @@ class _ParaArabicScreenState extends State<ParaArabicScreen>
     );
   }
 
+  /// Share the ayah currently at the top of the viewport.
+  void _openShareVisibleAyah() {
+    if (listAyat.isEmpty) return;
+    final top = _firstVisibleAyatId();
+    final index = top == null ? 0 : listAyat.indexWhere((a) => a.ayatId == top);
+    final aya = listAyat[index < 0 ? 0 : index];
+    final theme = context.read<ThemeProvider>();
+    final quran = context.read<QuranDataProvider>();
+    final surahId = int.tryParse(aya.surahId ?? '') ?? 1;
+    final surah = quran.getSurahMetadata(surahId);
+    final useIrfan = theme.selectedTranslation == 'irfan';
+    var translation = useIrfan
+        ? (aya.tarjumaIrfan ?? '')
+        : (aya.tarjumaHind ?? '');
+    if (translation.trim().isEmpty) {
+      translation = aya.tarjumaIrfan ?? aya.tarjumaPak ?? '';
+    }
+    QuranShare.image(
+      context: context,
+      bloc: theme,
+      title: surah?.tname ?? '',
+      arabicTitle: surah?.name ?? '',
+      arabicText: aya.arabicText,
+      translationText: translation,
+      translatorName: useIrfan ? 'Kanz-ul-Irfan' : 'Kanz-ul-Iman',
+      surahNumber: aya.surahId,
+      ayatNumber: aya.ayatNumber,
+      paraNumber: aya.paraId,
+    );
+  }
+
   /// The Quran teacher, from the first ayah in view.
   void _openLearn() {
-    if (listAyat.isEmpty) return;
+    if (!FeatureFlags.enableLearnQuran || listAyat.isEmpty) return;
     final top = _firstVisibleAyatId();
     final index = top == null ? 0 : listAyat.indexWhere((a) => a.ayatId == top);
     push(

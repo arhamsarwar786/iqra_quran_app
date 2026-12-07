@@ -1,12 +1,13 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../Models/tasbeeh_model.dart';
 
 class TasbeehProvider extends ChangeNotifier {
   TasbeehModel? _selectedTasbeeh;
   static const String _selectedTasbeehKey = 'selected_tasbeeh';
+  // One-time clear of the old “first item auto-selected” default.
+  static const String _clearedDefaultKey = 'tasbeeh_cleared_auto_default_v1';
 
   TasbeehProvider() {
     _loadSelectedTasbeeh();
@@ -16,6 +17,13 @@ class TasbeehProvider extends ChangeNotifier {
 
   Future<void> _loadSelectedTasbeeh() async {
     final prefs = await SharedPreferences.getInstance();
+
+    // Drop the previous auto-picked first ayat so default is empty.
+    if (prefs.getBool(_clearedDefaultKey) != true) {
+      await prefs.remove(_selectedTasbeehKey);
+      await prefs.setBool(_clearedDefaultKey, true);
+    }
+
     final tasbeehJson = prefs.getString(_selectedTasbeehKey);
     if (tasbeehJson != null) {
       try {
@@ -24,23 +32,13 @@ class TasbeehProvider extends ChangeNotifier {
         return;
       } catch (e) {
         debugPrint('Error loading selected tasbeeh: $e');
+        await prefs.remove(_selectedTasbeehKey);
       }
     }
-    // Nothing saved yet — auto-select the first tasbeeh from the asset
-    try {
-      final response =
-          await rootBundle.loadString('assets/json_data/tasbeeh.json');
-      final List<dynamic> data = json.decode(response);
-      if (data.isNotEmpty) {
-        _selectedTasbeeh = TasbeehModel.fromJson(data.first);
-        // Persist so it survives restarts
-        await prefs.setString(
-            _selectedTasbeehKey, json.encode(_selectedTasbeeh!.toJson()));
-        notifyListeners();
-      }
-    } catch (e) {
-      debugPrint('Error auto-selecting first tasbeeh: $e');
-    }
+
+    // Default: nothing selected — user picks a dhikr via +.
+    _selectedTasbeeh = null;
+    notifyListeners();
   }
 
   Future<void> setSelectedTasbeeh(TasbeehModel tasbeeh) async {

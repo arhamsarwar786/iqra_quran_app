@@ -1,3 +1,4 @@
+import 'package:iqra/Widgets/intro_back_guard.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:iqra/Provider/tasbeeh_provider.dart';
@@ -54,6 +55,16 @@ class _MyWidgetState extends State<Tasbih> {
     await player.setAsset('assets/sound/beep.wav');
   }
 
+  Future<void> _openHistory(
+      dynamic selectedTasbeeh, TasbeeCount tasbihProvider) async {
+    if (selectedTasbeeh != null) {
+      await objectbox.saveDailyTasbih(
+          selectedTasbeeh.arabic ?? '', tasbihProvider.currentStep.toInt());
+    }
+    if (!mounted) return;
+    push(context, const TasbihInfo());
+  }
+
   @override
   Widget build(BuildContext context) {
     var size = MediaQuery.of(context).size;
@@ -64,7 +75,8 @@ class _MyWidgetState extends State<Tasbih> {
 
     return Intro(
       maskColor: themeProvider.selectedTheme.withOpacity(0.5),
-      child: Scaffold(
+      child: IntroBackGuard(
+          child: Scaffold(
         key: _scaffoldKey,
         floatingActionButton: IntroStepBuilder(
           group: 'tasbeeh',
@@ -90,17 +102,37 @@ class _MyWidgetState extends State<Tasbih> {
               order: 3,
               overlayBuilder: (params) => buildIntroOverlay(
                   params, "Tap here to view your daily saved Tasbeeh history."),
-              builder: (context, key) => IconButton(
-                  key: key,
-                  onPressed: () async {
-                    if (selectedTasbeeh != null) {
-                      await objectbox.saveDailyTasbih(
-                          selectedTasbeeh.arabic ?? '',
-                          tasbihProvider.currentStep.toInt());
-                    }
-                    push(context, const TasbihInfo());
-                  },
-                  icon: const Icon(Icons.history)),
+              builder: (context, key) => Padding(
+                key: key,
+                padding: const EdgeInsets.only(right: 8),
+                child: Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => _openHistory(selectedTasbeeh, tasbihProvider),
+                    child: const Padding(
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.history, color: Color(0xFF0D47A1), size: 18),
+                          SizedBox(width: 6),
+                          Text(
+                            'History',
+                            style: TextStyle(
+                              color: Color(0xFF0D47A1),
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -336,7 +368,7 @@ class _MyWidgetState extends State<Tasbih> {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }

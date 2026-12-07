@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Iqra</string>
+	<string>IQRA QURAN</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -13,7 +13,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>iqra</string>
+	<string>IQRA QURAN</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -31,8 +31,6 @@
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>
@@ -45,15 +43,45 @@
 	<false/>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>This app requires access to speech recognition for searching the Quran by voice.</string>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<!-- Export compliance: app uses only standard HTTPS encryption -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<!-- IQRA QARI teacher API is HTTP-only today; allow that host only. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>194.163.191.107</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
+	<!-- Background Quran recitation (lock screen / Control Centre) -->
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
 	</array>
+	<!-- Prayer times &amp; Qibla -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>IQRA QURAN uses your location to calculate accurate prayer times and the Qibla direction for where you are.</string>
+	<!-- IQRA QARI / Learn Tajweed + voice search -->
 	<key>NSMicrophoneUsageDescription</key>
-	<string>This app requires access to the microphone for voice search features.</string>
+	<string>IQRA QURAN needs the microphone so you can recite for the AI tajweed teacher and search the Quran by voice.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>IQRA QURAN uses speech recognition to search the Quran by voice.</string>
+	<!-- Share verse image to Photos (gal) -->
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>This app saves shared verse images and videos to your Photos.</string>
+	<string>IQRA QURAN saves shared verse images to your Photos so you can post them easily.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>IQRA QURAN may access Photos when you save or share a verse image.</string>
+	<!-- Qibla compass -->
+	<key>NSMotionUsageDescription</key>
+	<string>IQRA QURAN uses motion sensors for the Qibla compass so it can point toward the Kaaba.</string>
 </dict>
 </plist>

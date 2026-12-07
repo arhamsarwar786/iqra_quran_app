@@ -9,7 +9,6 @@ import 'dart:ui' as ui;
 
 import 'package:share_plus/share_plus.dart';
 
-import '../Services/verse_video.dart';
 import 'share_card.dart';
 import 'share_preview.dart';
 import 'share_quran.dart';
@@ -244,12 +243,7 @@ class AppShare {
       context,
       theme: bloc.selectedTheme,
       makeImage: makeImage,
-      makeVideo: (watermark, onProgress) async => VerseVideo.fromImage(
-        await makeImage(watermark),
-        background: Color.lerp(bloc.selectedTheme, Colors.black, 0.35)!,
-        onProgress: onProgress,
-      ),
-      videoDescription: 'The video shows these prayer times as a short clip.',
+      // Image only: there is no recitation for this card, so a video would be silent.
       text:
           "Daily Prayer Times for $location\n$date\n\nDownload IQRA QURAN App: "
           "https://play.google.com/store/apps/details?id=com.devsinntechnologies.iqraquran",

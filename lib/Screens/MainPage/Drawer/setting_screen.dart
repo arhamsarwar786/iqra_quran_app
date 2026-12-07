@@ -7,9 +7,14 @@ import 'package:iqra/Utils/utils.dart';
 import 'package:iqra/widgets.dart';
 import 'package:provider/provider.dart';
 import '../../../Provider/theme_provider.dart';
+import '../../../Provider/quran_data_provider.dart';
+import '../../../Services/daily_ayah_service.dart';
+import '../../../Services/analytics_service.dart';
 import '../../../controller/methods.dart';
 import '../../../Models/theme_model.dart';
 import '../Quran/recitation_downloads_screen.dart';
+import '../Quran/reciter_picker_screen.dart';
+import '../../../Provider/reciter_provider.dart';
 import '../../../Services/floating_player_bridge.dart';
 import '../../../Widgets/float_over_apps_tile.dart';
 
@@ -33,6 +38,10 @@ class _SettingScreenState extends State<SettingScreen> {
   String _calcMethod = 'karachi';
 
   bool _notifLoading = true;
+
+  // ── daily ayah ─────────────────────────────────────────────────────────
+  bool _dailyAyahOn = true;
+  TimeOfDay _dailyAyahTime = const TimeOfDay(hour: 8, minute: 0);
   bool _testLoading = false;
 
   static const Map<String, String> _calcMethodLabels = {
@@ -64,8 +73,15 @@ class _SettingScreenState extends State<SettingScreen> {
     final global = await SavedPrefernces.getPrayerNotificationsEnabled();
     final toggles = await SavedPrefernces.getAllPrayerNotificationToggles();
     final method = await SavedPrefernces.getCalculationMethod();
+    final dailyOn = await SavedPrefernces.getDailyAyahEnabled();
+    final dailyTime = (await SavedPrefernces.getDailyAyahTime()).split(':');
     if (mounted) {
       setState(() {
+        _dailyAyahOn = dailyOn;
+        _dailyAyahTime = TimeOfDay(
+          hour: int.tryParse(dailyTime.first) ?? 8,
+          minute: int.tryParse(dailyTime.length > 1 ? dailyTime[1] : '') ?? 0,
+        );
         _globalNotif = global;
         _prayerToggles = toggles;
         _calcMethod = method;
@@ -312,10 +328,18 @@ class _SettingScreenState extends State<SettingScreen> {
                                             style: TextStyle(fontSize: 13)),
                                       )),
                                 ],
-                                onChanged: (val) {
+                                onChanged: (val) async {
                                   bloc.changeTranslation(val);
+                                  // changeTranslation doesn't wait for the
+                                  // save; the daily ayah reads it below.
+                                  await SavedPrefernces.setSelectedTranslation(
+                                      val);
+                                  if (!context.mounted) return;
                                   snackBar(context, 'Translation Changed!');
                                   setState(() {});
+                                  // Daily ayah texts use the translation.
+                                  DailyAyahService.reschedule(
+                                      context.read<QuranDataProvider>());
                                 },
                               ),
                             ),
@@ -383,6 +407,68 @@ class _SettingScreenState extends State<SettingScreen> {
                   ),
                 ),
 
+                // ── RECITER / QARI ─────────────────────────────────────────
+                _sectionCard(
+                  bloc: bloc,
+                  title: 'Reciter',
+                  child: Consumer<ReciterProvider>(
+                    builder: (context, reciters, _) {
+                      final current = reciters.reciter;
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const ReciterPickerScreen(),
+                            ),
+                          );
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 20,
+                                backgroundColor:
+                                    bloc.selectedTheme.withOpacity(0.12),
+                                child: Icon(Icons.record_voice_over_rounded,
+                                    color: bloc.selectedTheme, size: 20),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Qari', style: MyTextStyle.heading3),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      current.name,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: bloc.selectedTheme,
+                                      ),
+                                    ),
+                                    Text(
+                                      current.subtitle,
+                                      style: TextStyle(
+                                          fontSize: 11,
+                                          color: Colors.grey[600]),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(Icons.chevron_right_rounded,
+                                  color: bloc.selectedTheme),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+
                 // ── OFFLINE RECITATION ─────────────────────────────────────
                 _sectionCard(
                   bloc: bloc,
@@ -391,9 +477,9 @@ class _SettingScreenState extends State<SettingScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Download the recitation to listen without internet. '
-                        'You can also download a single surah or para from '
-                        'its card.',
+                        'Download the selected qari to listen without '
+                        'internet. You can also download a single surah or '
+                        'para from its card.',
                         style: TextStyle(fontSize: 12, color: Colors.grey[600]),
                       ),
                       const SizedBox(height: 12),
@@ -409,6 +495,80 @@ class _SettingScreenState extends State<SettingScreen> {
                     title: 'Recitation Player',
                     child: const FloatOverAppsTile(),
                   ),
+
+                // ── DAILY AYAH ─────────────────────────────────────────────
+                _sectionCard(
+                  bloc: bloc,
+                  title: 'Daily Ayah',
+                  child: _notifLoading
+                      ? const Center(child: CircularProgressIndicator())
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _switchRow(
+                              label: 'Ayah of the day notification',
+                              subtitle:
+                                  'A verse with its translation every day. Tap it to read the verse.',
+                              value: _dailyAyahOn,
+                              color: bloc.selectedTheme,
+                              onChanged: (v) async {
+                                setState(() => _dailyAyahOn = v);
+                                await SavedPrefernces.setDailyAyahEnabled(v);
+                                AnalyticsService.trackSettingChange(
+                                    'daily_ayah_enabled', v);
+                                if (!context.mounted) return;
+                                await DailyAyahService.reschedule(
+                                    context.read<QuranDataProvider>());
+                                if (!context.mounted) return;
+                                snackBar(
+                                    context,
+                                    v
+                                        ? 'Daily ayah turned on'
+                                        : 'Daily ayah turned off');
+                              },
+                            ),
+                            if (_dailyAyahOn) ...[
+                              const Divider(height: 20),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: _pickDailyAyahTime,
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 6),
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.schedule,
+                                          color: bloc.selectedTheme),
+                                      const SizedBox(width: 10),
+                                      const Expanded(
+                                        child: Text('Notification time',
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.w500)),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 12, vertical: 6),
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                          border: Border.all(
+                                              color: bloc.selectedTheme),
+                                        ),
+                                        child: Text(
+                                          _dailyAyahTime.format(context),
+                                          style: TextStyle(
+                                              color: bloc.selectedTheme,
+                                              fontWeight: FontWeight.w600),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                ),
 
                 // ── PRAYER NOTIFICATIONS ───────────────────────────────────
                 _sectionCard(
@@ -428,6 +588,7 @@ class _SettingScreenState extends State<SettingScreen> {
                               onChanged: (v) async {
                                 await SavedPrefernces
                                     .setPrayerNotificationsEnabled(v);
+                                if (!mounted) return;
                                 setState(() => _globalNotif = v);
                                 snackBar(
                                     context,
@@ -478,6 +639,7 @@ class _SettingScreenState extends State<SettingScreen> {
                                       if (v == null) return;
                                       await SavedPrefernces
                                           .setCalculationMethod(v);
+                                      if (!mounted) return;
                                       setState(() => _calcMethod = v);
                                       snackBar(context,
                                           'Calculation method updated — open Prayer Times to recalculate');
@@ -502,6 +664,7 @@ class _SettingScreenState extends State<SettingScreen> {
                                   onChanged: (v) async {
                                     await SavedPrefernces
                                         .setPrayerNotificationEnabled(e.key, v);
+                                    if (!mounted) return;
                                     setState(() => _prayerToggles[e.key] = v);
                                   },
                                 );
@@ -552,6 +715,24 @@ class _SettingScreenState extends State<SettingScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _pickDailyAyahTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _dailyAyahTime,
+      helpText: 'Daily ayah time',
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _dailyAyahTime = picked);
+    final value = '${picked.hour.toString().padLeft(2, '0')}:'
+        '${picked.minute.toString().padLeft(2, '0')}';
+    await SavedPrefernces.setDailyAyahTime(value);
+    AnalyticsService.trackSettingChange('daily_ayah_time', value);
+    if (!mounted) return;
+    await DailyAyahService.reschedule(context.read<QuranDataProvider>());
+    if (!mounted) return;
+    snackBar(context, 'Daily ayah at ${picked.format(context)}');
   }
 
   // ── helper widgets ────────────────────────────────────────────────────────

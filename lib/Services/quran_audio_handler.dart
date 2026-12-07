@@ -145,7 +145,7 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
     _clearRetry();
     _sources = [
       for (var i = 0; i < tracks.length; i++)
-        AudioSource.uri(Uri.parse(tracks[i].url), tag: items[i]),
+        _sourceFor(tracks[i], items[i]),
     ];
     queue.add(items);
     mediaItem.add(items[startIndex.clamp(0, items.length - 1)]);
@@ -167,12 +167,27 @@ class QuranAudioHandler extends BaseAudioHandler with SeekHandler {
     }
   }
 
+  /// One queue item: a full file, or a clipped window of a shared recording
+  /// (Al-Fatiha 6/7).
+  AudioSource _sourceFor(RecitationTrack track, MediaItem tag) {
+    final uri = Uri.parse(track.url);
+    final child = AudioSource.uri(uri, tag: tag);
+    if (!track.isClipped) return child;
+    return ClippingAudioSource(
+      child: AudioSource.uri(uri),
+      start: Duration(milliseconds: track.startMs ?? 0),
+      end: track.endMs == null ? null : Duration(milliseconds: track.endMs!),
+      tag: tag,
+    );
+  }
+
   List<MediaItem> _mediaItemsFor(
       List<RecitationTrack> tracks, String Function(int) surahTitle) {
     return [
       for (var i = 0; i < tracks.length; i++)
         MediaItem(
-          id: tracks[i].url,
+          // Unique even when two tracks share one file (Fatiha 6/7).
+          id: '${tracks[i].url}#${tracks[i].startMs ?? 0}-${tracks[i].endMs ?? ''}',
           title: tracks[i].isBismillah
               ? 'Bismillah'
               : '${surahTitle(tracks[i].surahId)} · Ayah ${tracks[i].ayahLabel}',

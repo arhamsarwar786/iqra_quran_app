@@ -1,0 +1,47 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>IQRA QARI</title>
+<style>
+  @font-face {
+    font-family: "KFGQPC Uthman Taha Naskh";
+    src: url("../fonts/KFGQPC Uthman Taha Naskh Regular.ttf");
+  }
+  html, body, #stage { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="qari.js"></script>
+<script>
+  // The app shows this page in a transparent web view and drives Qari
+  // through window.qari. ?view=bust, ?scene=0, ?pose=wave and ?caption=…
+  // are for testing.
+  const params = new URLSearchParams(location.search);
+  const qari = IqraQari.mount(document.getElementById('stage'), {
+    view: params.get('view') || 'full',
+    scene: params.get('scene') !== '0',
+    arabicFont: '"KFGQPC Uthman Taha Naskh", "Noto Naskh Arabic", serif',
+    caption: params.get('caption') || '',
+  });
+  window.qari = qari;
+
+  const toApp = (...args) =>
+    window.flutter_inappwebview && window.flutter_inappwebview.callHandler('qari', ...args);
+  window.addEventListener('flutterInAppWebViewPlatformReady', () => toApp('ready'));
+  qari.on('done', (name) => toApp('done', name));
+  qari.on('sayEnd', () => toApp('sayEnd'));
+
+  if (params.get('pose')) {
+    qari.play(params.get('pose'), {
+      hold: true, instant: params.has('instant'),
+      dir: params.get('dir') || 'left',
+      level: params.get('level') || (params.get('pose') === 'stern' ? 2 : 'up'),
+    });
+  }
+  if (params.get('say')) qari.say(params.get('say'));
+</script>
+</body>
+</html>

@@ -58,11 +58,22 @@ class ReaderBottomBar extends StatelessWidget {
                 painter: _NotchedBarPainter(
                   color: color,
                   notchCenterY: _buttonSize / 2 - _rise,
-                  notchRadius: _buttonSize / 2 + 6,
+                  // Tight cradle around the play button — a larger radius
+                  // leaves a hollow white gap once Learn is hidden.
+                  notchRadius: _buttonSize / 2 + 2,
                 ),
+                // Equal-width wings so hiding Learn (or any side item) does
+                // not leave a stretched empty hole beside the play notch.
                 child: Row(
                   children: [
-                    ...leading.map((item) => Expanded(child: item)),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          for (final item in leading)
+                            Expanded(child: item),
+                        ],
+                      ),
+                    ),
                     SizedBox(
                       width: _buttonSize + 24,
                       child: Align(
@@ -86,7 +97,14 @@ class ReaderBottomBar extends StatelessWidget {
                         ),
                       ),
                     ),
-                    ...trailing.map((item) => Expanded(child: item)),
+                    Expanded(
+                      child: Row(
+                        children: [
+                          for (final item in trailing)
+                            Expanded(child: item),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),

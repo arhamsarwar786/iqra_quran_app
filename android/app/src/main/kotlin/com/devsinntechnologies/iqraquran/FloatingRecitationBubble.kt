@@ -141,14 +141,25 @@ object FloatingRecitationBubble : MethodChannel.MethodCallHandler {
     private fun openPermissionSettings() {
         val context = appContext ?: return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-        val intent = Intent(
+        val overlay = Intent(
             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
             Uri.parse("package:${context.packageName}"),
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
-            context.startActivity(intent)
+            context.startActivity(overlay)
+            return
         } catch (e: Exception) {
             Log.w(TAG, "Overlay settings unavailable", e)
+        }
+        // Fallback for OEMs that block the direct overlay deep-link.
+        try {
+            val details = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(details)
+        } catch (e: Exception) {
+            Log.w(TAG, "App details settings unavailable", e)
         }
     }
 
@@ -677,6 +688,10 @@ object FloatingRecitationBubble : MethodChannel.MethodCallHandler {
         if (!touchable) flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         if (watchOutside) flags = flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         return WindowManager.LayoutParams(width, height, type, flags, PixelFormat.TRANSLUCENT).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
             gravity = Gravity.TOP or Gravity.START
         }
     }

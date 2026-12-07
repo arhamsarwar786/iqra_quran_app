@@ -1,3 +1,4 @@
+import 'package:iqra/Widgets/intro_back_guard.dart';
 // ignore_for_file: prefer_const_constructors
 
 import 'package:flutter/material.dart';
@@ -91,13 +92,6 @@ class _TabBarDemoState extends State<TabBarDemo>
           color: theme.selectedTheme,
         ),
       ),
-      actions: [
-        IconButton(
-          onPressed: () => _openSearch(context),
-          icon: Icon(Icons.search_rounded, color: theme.selectedTheme),
-          tooltip: _tabController.index == 0 ? 'Search Surah' : 'Search Para',
-        ),
-      ],
     );
   }
 
@@ -152,7 +146,8 @@ class _TabBarDemoState extends State<TabBarDemo>
 
     return Intro(
       maskColor: themeProvider.selectedTheme.withOpacity(0.5),
-      child: SafeArea(
+      child: IntroBackGuard(
+          child: SafeArea(
         child: Scaffold(
           key: _scaffoldKey,
           floatingActionButton: IntroStepBuilder(
@@ -202,6 +197,41 @@ class _TabBarDemoState extends State<TabBarDemo>
                   ),
                 ),
               ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Material(
+                  color: Colors.white,
+                  elevation: 2,
+                  shadowColor: themeProvider.selectedTheme.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => _openSearch(context),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 12),
+                      child: Row(
+                        children: [
+                          Icon(Icons.search_rounded,
+                              color: themeProvider.selectedTheme, size: 22),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              _tabController.index == 0
+                                  ? 'Search Surah by name or number…'
+                                  : 'Search Para by name or number…',
+                              style: TextStyle(
+                                color: Colors.grey[600],
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               Expanded(
                 child: Stack(
                   children: [
@@ -236,7 +266,7 @@ class _TabBarDemoState extends State<TabBarDemo>
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }

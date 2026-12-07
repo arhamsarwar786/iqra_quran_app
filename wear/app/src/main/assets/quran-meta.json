@@ -1,0 +1,2310 @@
+{
+ "surahs": [
+  {
+   "id": 1,
+   "ar": "اَلْفَاتِحَة",
+   "roman": "Al Fatiha",
+   "en": "The Opening",
+   "ayahs": 7,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 5,
+   "para": 1,
+   "words": 27,
+   "letters": 122,
+   "slug": "al-fatihah"
+  },
+  {
+   "id": 2,
+   "ar": "اَلْبَقَرَة",
+   "roman": "Al Baqarah",
+   "en": "The Cow",
+   "ayahs": 286,
+   "rukus": 40,
+   "place": "Madani",
+   "order": 87,
+   "para": 1,
+   "words": 6958,
+   "letters": 25902,
+   "slug": "al-baqarah"
+  },
+  {
+   "id": 3,
+   "ar": "اٰلِ عِمْرَان",
+   "roman": "Al Imran",
+   "en": "Family of Imran",
+   "ayahs": 200,
+   "rukus": 19,
+   "place": "Madani",
+   "order": 89,
+   "para": 3,
+   "words": 3953,
+   "letters": 14755,
+   "slug": "al-imran"
+  },
+  {
+   "id": 4,
+   "ar": "اَلنِّسَآء",
+   "roman": "An Nisa",
+   "en": "The Women",
+   "ayahs": 176,
+   "rukus": 24,
+   "place": "Madani",
+   "order": 92,
+   "para": 4,
+   "words": 4258,
+   "letters": 16109,
+   "slug": "an-nisa"
+  },
+  {
+   "id": 5,
+   "ar": "اَلْمَـآئِدَة",
+   "roman": "Al Maidah",
+   "en": "The Table Spread",
+   "ayahs": 120,
+   "rukus": 16,
+   "place": "Madani",
+   "order": 112,
+   "para": 6,
+   "words": 3166,
+   "letters": 12028,
+   "slug": "al-maidah"
+  },
+  {
+   "id": 6,
+   "ar": "اَلْاَ نْعَام",
+   "roman": "Al Anam",
+   "en": "The Cattle",
+   "ayahs": 165,
+   "rukus": 20,
+   "place": "Makki",
+   "order": 55,
+   "para": 7,
+   "words": 3442,
+   "letters": 12559,
+   "slug": "al-anam"
+  },
+  {
+   "id": 7,
+   "ar": "اَلْاَعْرَاف",
+   "roman": "Al Araf",
+   "en": "The Heights",
+   "ayahs": 206,
+   "rukus": 24,
+   "place": "Makki",
+   "order": 39,
+   "para": 8,
+   "words": 3707,
+   "letters": 14207,
+   "slug": "al-araf"
+  },
+  {
+   "id": 8,
+   "ar": "اَلْاَ نْفَال",
+   "roman": "Al Anfal",
+   "en": "The Spoils of War",
+   "ayahs": 75,
+   "rukus": 10,
+   "place": "Madani",
+   "order": 88,
+   "para": 9,
+   "words": 1422,
+   "letters": 5339,
+   "slug": "al-anfal"
+  },
+  {
+   "id": 9,
+   "ar": "اَلتَّوْبَة",
+   "roman": "At Taubah",
+   "en": "The Repentance",
+   "ayahs": 129,
+   "rukus": 16,
+   "place": "Madani",
+   "order": 113,
+   "para": 10,
+   "words": 2852,
+   "letters": 10990,
+   "slug": "al-taubah"
+  },
+  {
+   "id": 10,
+   "ar": "يُوْنُس",
+   "roman": "Yunus",
+   "en": "Jonah",
+   "ayahs": 109,
+   "rukus": 11,
+   "place": "Makki",
+   "order": 51,
+   "para": 11,
+   "words": 2023,
+   "letters": 7497,
+   "slug": "yunus"
+  },
+  {
+   "id": 11,
+   "ar": "هُوْد",
+   "roman": "Hud",
+   "en": "Hud",
+   "ayahs": 123,
+   "rukus": 10,
+   "place": "Makki",
+   "order": 52,
+   "para": 11,
+   "words": 2140,
+   "letters": 7712,
+   "slug": "hud"
+  },
+  {
+   "id": 12,
+   "ar": "يُوْسُف",
+   "roman": "Yusuf",
+   "en": "Joseph",
+   "ayahs": 111,
+   "rukus": 12,
+   "place": "Makki",
+   "order": 53,
+   "para": 12,
+   "words": 1961,
+   "letters": 7207,
+   "slug": "yusf"
+  },
+  {
+   "id": 13,
+   "ar": "اَلرَّعْد",
+   "roman": "Ar Rad",
+   "en": "The Thunder",
+   "ayahs": 43,
+   "rukus": 6,
+   "place": "Madani",
+   "order": 96,
+   "para": 13,
+   "words": 976,
+   "letters": 3503,
+   "slug": "ar-rad"
+  },
+  {
+   "id": 14,
+   "ar": "اِبرٰهِيْم",
+   "roman": "Ibrahim",
+   "en": "Abraham",
+   "ayahs": 52,
+   "rukus": 7,
+   "place": "Makki",
+   "order": 72,
+   "para": 13,
+   "words": 935,
+   "letters": 3495,
+   "slug": "ibrahim"
+  },
+  {
+   "id": 15,
+   "ar": "اَلْحِجْر",
+   "roman": "Al Hijr",
+   "en": "The Rocky Tract",
+   "ayahs": 99,
+   "rukus": 5,
+   "place": "Makki",
+   "order": 54,
+   "para": 13,
+   "words": 730,
+   "letters": 2827,
+   "slug": "al-hijr"
+  },
+  {
+   "id": 16,
+   "ar": "اَلنَّحْل",
+   "roman": "An Nahl",
+   "en": "The Bee",
+   "ayahs": 128,
+   "rukus": 16,
+   "place": "Makki",
+   "order": 70,
+   "para": 14,
+   "words": 2082,
+   "letters": 7745,
+   "slug": "an-nahl"
+  },
+  {
+   "id": 17,
+   "ar": "بَنِیْٓ اِسْرَآءِیْل (اَلْاَسْرَاء)",
+   "roman": "Al Isra",
+   "en": "The Night Journey",
+   "ayahs": 111,
+   "rukus": 12,
+   "place": "Makki",
+   "order": 50,
+   "para": 15,
+   "words": 1744,
+   "letters": 6554,
+   "slug": "al-isra"
+  },
+  {
+   "id": 18,
+   "ar": "اَلْـكَهْف",
+   "roman": "Al Kahf",
+   "en": "The Cave",
+   "ayahs": 110,
+   "rukus": 11,
+   "place": "Makki",
+   "order": 69,
+   "para": 15,
+   "words": 1742,
+   "letters": 6482,
+   "slug": "al-kahf"
+  },
+  {
+   "id": 19,
+   "ar": "مَرْيَم",
+   "roman": "Maryam",
+   "en": "Mary",
+   "ayahs": 98,
+   "rukus": 6,
+   "place": "Makki",
+   "order": 44,
+   "para": 16,
+   "words": 1085,
+   "letters": 3863,
+   "slug": "maryam"
+  },
+  {
+   "id": 20,
+   "ar": "طٰهٰ",
+   "roman": "Taha",
+   "en": "Ta-Ha",
+   "ayahs": 135,
+   "rukus": 8,
+   "place": "Makki",
+   "order": 45,
+   "para": 16,
+   "words": 1485,
+   "letters": 5317,
+   "slug": "taha"
+  },
+  {
+   "id": 21,
+   "ar": "اَلْاَ نْبِيَآء",
+   "roman": "Al Anbiya",
+   "en": "The Prophets",
+   "ayahs": 112,
+   "rukus": 7,
+   "place": "Makki",
+   "order": 73,
+   "para": 17,
+   "words": 1323,
+   "letters": 4965,
+   "slug": "al-anbiya"
+  },
+  {
+   "id": 22,
+   "ar": "اَلْحَجّ",
+   "roman": "Al Hajj",
+   "en": "The Pilgrimage",
+   "ayahs": 78,
+   "rukus": 10,
+   "place": "Madani",
+   "order": 103,
+   "para": 17,
+   "words": 1439,
+   "letters": 5238,
+   "slug": "al-hajj"
+  },
+  {
+   "id": 23,
+   "ar": "اَلْمُؤْمِنُوْن",
+   "roman": "Al Muminun",
+   "en": "The Believers",
+   "ayahs": 118,
+   "rukus": 6,
+   "place": "Makki",
+   "order": 74,
+   "para": 18,
+   "words": 1162,
+   "letters": 4401,
+   "slug": "al-muminun"
+  },
+  {
+   "id": 24,
+   "ar": "اَلنُّوْر",
+   "roman": "An Noor",
+   "en": "The Light",
+   "ayahs": 64,
+   "rukus": 9,
+   "place": "Madani",
+   "order": 102,
+   "para": 18,
+   "words": 1488,
+   "letters": 5670,
+   "slug": "an-nur"
+  },
+  {
+   "id": 25,
+   "ar": "اَلْفُرْقَان",
+   "roman": "Al Furqan",
+   "en": "The Criterion",
+   "ayahs": 77,
+   "rukus": 6,
+   "place": "Makki",
+   "order": 42,
+   "para": 18,
+   "words": 1032,
+   "letters": 3823,
+   "slug": "al-furqan"
+  },
+  {
+   "id": 26,
+   "ar": "اَلشُّـعَرَاء",
+   "roman": "Ash Shura",
+   "en": "The Poets",
+   "ayahs": 227,
+   "rukus": 11,
+   "place": "Makki",
+   "order": 47,
+   "para": 19,
+   "words": 1463,
+   "letters": 5553,
+   "slug": "ash-shuara"
+  },
+  {
+   "id": 27,
+   "ar": "اَلنَّمْل",
+   "roman": "An Naml",
+   "en": "The Ant",
+   "ayahs": 93,
+   "rukus": 7,
+   "place": "Makki",
+   "order": 48,
+   "para": 19,
+   "words": 1276,
+   "letters": 4724,
+   "slug": "an-naml"
+  },
+  {
+   "id": 28,
+   "ar": "اَلْقَصَص",
+   "roman": "Al Qasas",
+   "en": "The Stories",
+   "ayahs": 88,
+   "rukus": 9,
+   "place": "Makki",
+   "order": 49,
+   "para": 20,
+   "words": 1585,
+   "letters": 5847,
+   "slug": "al-qasas"
+  },
+  {
+   "id": 29,
+   "ar": "اَلْعَنْـكَبُوْت",
+   "roman": "Al Ankabut",
+   "en": "The Spider",
+   "ayahs": 69,
+   "rukus": 7,
+   "place": "Makki",
+   "order": 85,
+   "para": 20,
+   "words": 1120,
+   "letters": 4242,
+   "slug": "al-ankabut"
+  },
+  {
+   "id": 30,
+   "ar": "اَلرُّوْم",
+   "roman": "Ar Rum",
+   "en": "The Romans",
+   "ayahs": 60,
+   "rukus": 6,
+   "place": "Makki",
+   "order": 84,
+   "para": 21,
+   "words": 916,
+   "letters": 3419,
+   "slug": "ar-rum"
+  },
+  {
+   "id": 31,
+   "ar": "لُقْمٰن",
+   "roman": "Luqman",
+   "en": "Luqman",
+   "ayahs": 34,
+   "rukus": 4,
+   "place": "Makki",
+   "order": 57,
+   "para": 21,
+   "words": 612,
+   "letters": 2136,
+   "slug": "luqman"
+  },
+  {
+   "id": 32,
+   "ar": "اَلسَّجْدَة",
+   "roman": "As Sajdah",
+   "en": "The Prostration",
+   "ayahs": 30,
+   "rukus": 3,
+   "place": "Makki",
+   "order": 75,
+   "para": 21,
+   "words": 407,
+   "letters": 1542,
+   "slug": "as-sajdah"
+  },
+  {
+   "id": 33,
+   "ar": "اَلْاَحْزَاب",
+   "roman": "Al Ahzab",
+   "en": "The Combined Forces",
+   "ayahs": 73,
+   "rukus": 9,
+   "place": "Madani",
+   "order": 90,
+   "para": 21,
+   "words": 1501,
+   "letters": 5686,
+   "slug": "al-ahzab"
+  },
+  {
+   "id": 34,
+   "ar": "سَبَا",
+   "roman": "Saba",
+   "en": "Sheba",
+   "ayahs": 54,
+   "rukus": 6,
+   "place": "Makki",
+   "order": 58,
+   "para": 22,
+   "words": 995,
+   "letters": 3542,
+   "slug": "saba"
+  },
+  {
+   "id": 35,
+   "ar": "اَلْفَاطِر",
+   "roman": "Fatir",
+   "en": "Originator",
+   "ayahs": 45,
+   "rukus": 5,
+   "place": "Makki",
+   "order": 43,
+   "para": 22,
+   "words": 871,
+   "letters": 3191,
+   "slug": "fatir"
+  },
+  {
+   "id": 36,
+   "ar": "يـٰسٓ",
+   "roman": "Yasin",
+   "en": "Ya-Sin",
+   "ayahs": 83,
+   "rukus": 5,
+   "place": "Makki",
+   "order": 41,
+   "para": 22,
+   "words": 807,
+   "letters": 3028,
+   "slug": "yasin"
+  },
+  {
+   "id": 37,
+   "ar": "اَلصّٰٓفّٰت",
+   "roman": "As Saffat",
+   "en": "Those who set the Ranks",
+   "ayahs": 182,
+   "rukus": 5,
+   "place": "Makki",
+   "order": 56,
+   "para": 23,
+   "words": 957,
+   "letters": 3825,
+   "slug": "as-saffat"
+  },
+  {
+   "id": 38,
+   "ar": "صٓ",
+   "roman": "Sad",
+   "en": "The Letter Saad",
+   "ayahs": 88,
+   "rukus": 5,
+   "place": "Makki",
+   "order": 38,
+   "para": 23,
+   "words": 818,
+   "letters": 3020,
+   "slug": "sad"
+  },
+  {
+   "id": 39,
+   "ar": "اَلزُّمَر",
+   "roman": "Az Zumar",
+   "en": "The Troops",
+   "ayahs": 75,
+   "rukus": 8,
+   "place": "Makki",
+   "order": 59,
+   "para": 23,
+   "words": 1274,
+   "letters": 4795,
+   "slug": "az-zumar"
+  },
+  {
+   "id": 40,
+   "ar": "اَلْمُؤْمِن (اَلْغَافِر)",
+   "roman": "Ghafir",
+   "en": "The Forgiver",
+   "ayahs": 85,
+   "rukus": 9,
+   "place": "Makki",
+   "order": 60,
+   "para": 24,
+   "words": 1345,
+   "letters": 5040,
+   "slug": "ghafir"
+  },
+  {
+   "id": 41,
+   "ar": "حٰمٓ اَلسَّجْدَۃ (فُصِّلَت)",
+   "roman": "Fussilat",
+   "en": "Explained in Detail",
+   "ayahs": 54,
+   "rukus": 6,
+   "place": "Makki",
+   "order": 61,
+   "para": 24,
+   "words": 898,
+   "letters": 3325,
+   "slug": "fussilat"
+  },
+  {
+   "id": 42,
+   "ar": "اَلشُّوْرٰی",
+   "roman": "Ash  Shura",
+   "en": "The Consultation",
+   "ayahs": 53,
+   "rukus": 5,
+   "place": "Makki",
+   "order": 62,
+   "para": 25,
+   "words": 983,
+   "letters": 3473,
+   "slug": "ash-shura"
+  },
+  {
+   "id": 43,
+   "ar": "اَلزُّخْرُف",
+   "roman": "Az Zukhruf",
+   "en": "The Ornaments of Gold",
+   "ayahs": 89,
+   "rukus": 7,
+   "place": "Makki",
+   "order": 63,
+   "para": 25,
+   "words": 939,
+   "letters": 3549,
+   "slug": "az-zukhruf"
+  },
+  {
+   "id": 44,
+   "ar": "اَلدُّخَان",
+   "roman": "Ad Dukhan",
+   "en": "The Smoke",
+   "ayahs": 59,
+   "rukus": 3,
+   "place": "Makki",
+   "order": 64,
+   "para": 25,
+   "words": 381,
+   "letters": 1451,
+   "slug": "ad-dukhan"
+  },
+  {
+   "id": 45,
+   "ar": "اَلْجَاثِيَة",
+   "roman": "Al Jasia",
+   "en": "The Crouching",
+   "ayahs": 37,
+   "rukus": 4,
+   "place": "Makki",
+   "order": 65,
+   "para": 25,
+   "words": 554,
+   "letters": 2034,
+   "slug": "al-jasia"
+  },
+  {
+   "id": 46,
+   "ar": "اَلْاَحْقَاف",
+   "roman": "Al Ahqaf",
+   "en": "The Wind-Curved Sandhills",
+   "ayahs": 35,
+   "rukus": 4,
+   "place": "Makki",
+   "order": 66,
+   "para": 26,
+   "words": 718,
+   "letters": 2624,
+   "slug": "al-ahqaf"
+  },
+  {
+   "id": 47,
+   "ar": "مُحَمَّد",
+   "roman": "Muhammad",
+   "en": "Muhammad",
+   "ayahs": 38,
+   "rukus": 4,
+   "place": "Madani",
+   "order": 95,
+   "para": 26,
+   "words": 615,
+   "letters": 2400,
+   "slug": "muhammad"
+  },
+  {
+   "id": 48,
+   "ar": "اَلْفَتْح",
+   "roman": "Al Fath",
+   "en": "The Victory",
+   "ayahs": 29,
+   "rukus": 4,
+   "place": "Madani",
+   "order": 111,
+   "para": 26,
+   "words": 638,
+   "letters": 2485,
+   "slug": "al-fath"
+  },
+  {
+   "id": 49,
+   "ar": "اَلْحُجُرٰت",
+   "roman": "Al Hujurat",
+   "en": "The Rooms",
+   "ayahs": 18,
+   "rukus": 2,
+   "place": "Madani",
+   "order": 106,
+   "para": 26,
+   "words": 387,
+   "letters": 1513,
+   "slug": "al-hujurat"
+  },
+  {
+   "id": 50,
+   "ar": "قٓ",
+   "roman": "Qaf",
+   "en": "The Letter Qaf",
+   "ayahs": 45,
+   "rukus": 3,
+   "place": "Makki",
+   "order": 34,
+   "para": 26,
+   "words": 423,
+   "letters": 1488,
+   "slug": "qaf"
+  },
+  {
+   "id": 51,
+   "ar": "اَلذّٰرِيـٰت",
+   "roman": "Az Zariyat",
+   "en": "The Winnowing Winds",
+   "ayahs": 60,
+   "rukus": 3,
+   "place": "Makki",
+   "order": 67,
+   "para": 26,
+   "words": 393,
+   "letters": 1521,
+   "slug": "az-zariyat"
+  },
+  {
+   "id": 52,
+   "ar": "اَلطُّوْر",
+   "roman": "At Tur",
+   "en": "The Mount",
+   "ayahs": 49,
+   "rukus": 2,
+   "place": "Makki",
+   "order": 76,
+   "para": 27,
+   "words": 342,
+   "letters": 1309,
+   "slug": "at-tur"
+  },
+  {
+   "id": 53,
+   "ar": "اَلنَّجْم",
+   "roman": "An Najm",
+   "en": "The Star",
+   "ayahs": 62,
+   "rukus": 3,
+   "place": "Makki",
+   "order": 23,
+   "para": 27,
+   "words": 409,
+   "letters": 1421,
+   "slug": "an-najm"
+  },
+  {
+   "id": 54,
+   "ar": "اَلْقَمَر",
+   "roman": "Al Qamar",
+   "en": "The Moon",
+   "ayahs": 55,
+   "rukus": 3,
+   "place": "Makki",
+   "order": 37,
+   "para": 27,
+   "words": 382,
+   "letters": 1460,
+   "slug": "al-qamar"
+  },
+  {
+   "id": 55,
+   "ar": "اَلرَّحْمٰن",
+   "roman": "Ar Rahman",
+   "en": "The Beneficent",
+   "ayahs": 78,
+   "rukus": 3,
+   "place": "Makki",
+   "order": 97,
+   "para": 27,
+   "words": 387,
+   "letters": 1589,
+   "slug": "ar-rahman"
+  },
+  {
+   "id": 56,
+   "ar": "اَلْوَاقِعَة",
+   "roman": "Al Waqiah",
+   "en": "The Inevitable",
+   "ayahs": 96,
+   "rukus": 3,
+   "place": "Makki",
+   "order": 46,
+   "para": 27,
+   "words": 428,
+   "letters": 1723,
+   "slug": "al-waqiah"
+  },
+  {
+   "id": 57,
+   "ar": "اَلْحَدِيْد",
+   "roman": "Al Hadid",
+   "en": "The Iron",
+   "ayahs": 29,
+   "rukus": 4,
+   "place": "Madani",
+   "order": 94,
+   "para": 27,
+   "words": 672,
+   "letters": 2500,
+   "slug": "al-hadid"
+  },
+  {
+   "id": 58,
+   "ar": "اَلْمُجَادَلَة",
+   "roman": "Al Mujadilah",
+   "en": "The Pleading Woman",
+   "ayahs": 22,
+   "rukus": 3,
+   "place": "Madani",
+   "order": 105,
+   "para": 28,
+   "words": 526,
+   "letters": 2014,
+   "slug": "al-mujadilah"
+  },
+  {
+   "id": 59,
+   "ar": "اَلْحَشْر",
+   "roman": "Al Hashr",
+   "en": "The Exile",
+   "ayahs": 24,
+   "rukus": 3,
+   "place": "Madani",
+   "order": 101,
+   "para": 28,
+   "words": 497,
+   "letters": 1943,
+   "slug": "al-hashr"
+  },
+  {
+   "id": 60,
+   "ar": "اَلْمُمْتَحِنَة",
+   "roman": "Al Mumtahanah",
+   "en": "She that is to be examined",
+   "ayahs": 13,
+   "rukus": 2,
+   "place": "Madani",
+   "order": 91,
+   "para": 28,
+   "words": 395,
+   "letters": 1545,
+   "slug": "al-mumtahinah"
+  },
+  {
+   "id": 61,
+   "ar": "اَلصَّفّ",
+   "roman": "As Saff",
+   "en": "The Ranks",
+   "ayahs": 14,
+   "rukus": 2,
+   "place": "Madani",
+   "order": 109,
+   "para": 28,
+   "words": 244,
+   "letters": 949,
+   "slug": "as-saff"
+  },
+  {
+   "id": 62,
+   "ar": "اَلْجُمُعَة",
+   "roman": "Al Juma",
+   "en": "The Congregation, Friday",
+   "ayahs": 11,
+   "rukus": 2,
+   "place": "Madani",
+   "order": 110,
+   "para": 28,
+   "words": 194,
+   "letters": 754,
+   "slug": "al-jumuah"
+  },
+  {
+   "id": 63,
+   "ar": "اَلْمُنٰفِقُوْن",
+   "roman": "Al Munafiqun",
+   "en": "The Hypocrites",
+   "ayahs": 11,
+   "rukus": 2,
+   "place": "Madani",
+   "order": 104,
+   "para": 28,
+   "words": 201,
+   "letters": 788,
+   "slug": "al-munafiqun"
+  },
+  {
+   "id": 64,
+   "ar": "اَلتَّغَابُن",
+   "roman": "At Taghabun",
+   "en": "The Mutual Disillusion",
+   "ayahs": 18,
+   "rukus": 2,
+   "place": "Madani",
+   "order": 108,
+   "para": 28,
+   "words": 286,
+   "letters": 1074,
+   "slug": "at-taghabun"
+  },
+  {
+   "id": 65,
+   "ar": "اَلطَّلَاق",
+   "roman": "At Talaq",
+   "en": "The Divorce",
+   "ayahs": 12,
+   "rukus": 2,
+   "place": "Madani",
+   "order": 99,
+   "para": 28,
+   "words": 318,
+   "letters": 1184,
+   "slug": "at-talaq"
+  },
+  {
+   "id": 66,
+   "ar": "اَلتَّحْرِيْم",
+   "roman": "At Tahrim",
+   "en": "The Prohibition",
+   "ayahs": 12,
+   "rukus": 2,
+   "place": "Madani",
+   "order": 107,
+   "para": 28,
+   "words": 282,
+   "letters": 1076,
+   "slug": "at-tahrim"
+  },
+  {
+   "id": 67,
+   "ar": "اَلْمُلْك",
+   "roman": "Al Mulk",
+   "en": "The Sovereignty",
+   "ayahs": 30,
+   "rukus": 2,
+   "place": "Makki",
+   "order": 77,
+   "para": 29,
+   "words": 363,
+   "letters": 1332,
+   "slug": "al-mulk"
+  },
+  {
+   "id": 68,
+   "ar": "اَلْقَلَم",
+   "roman": "Al Qalam",
+   "en": "The Pen",
+   "ayahs": 52,
+   "rukus": 2,
+   "place": "Makki",
+   "order": 2,
+   "para": 29,
+   "words": 326,
+   "letters": 1271,
+   "slug": "al-qalam"
+  },
+  {
+   "id": 69,
+   "ar": "اَلْحَآ قَّة",
+   "roman": "Al Haqqah",
+   "en": "The Reality",
+   "ayahs": 52,
+   "rukus": 2,
+   "place": "Makki",
+   "order": 78,
+   "para": 29,
+   "words": 284,
+   "letters": 1117,
+   "slug": "al-haqqah"
+  },
+  {
+   "id": 70,
+   "ar": "اَلْمَعَارِ ج",
+   "roman": "Al Ma'arij",
+   "en": "The Ascending Stairways",
+   "ayahs": 44,
+   "rukus": 2,
+   "place": "Makki",
+   "order": 79,
+   "para": 29,
+   "words": 241,
+   "letters": 957,
+   "slug": "al-maarij"
+  },
+  {
+   "id": 71,
+   "ar": "نُوْ ح",
+   "roman": "Nuh",
+   "en": "Noah",
+   "ayahs": 28,
+   "rukus": 2,
+   "place": "Makki",
+   "order": 71,
+   "para": 29,
+   "words": 263,
+   "letters": 954,
+   "slug": "nuh"
+  },
+  {
+   "id": 72,
+   "ar": "اَلْجِنّ",
+   "roman": "Al Jin",
+   "en": "The Jinn",
+   "ayahs": 28,
+   "rukus": 2,
+   "place": "Makki",
+   "order": 40,
+   "para": 29,
+   "words": 321,
+   "letters": 1096,
+   "slug": "al-jin"
+  },
+  {
+   "id": 73,
+   "ar": "اَلْمُزَّمِّل",
+   "roman": "Al Muzzammil",
+   "en": "The Enshrouded One",
+   "ayahs": 20,
+   "rukus": 2,
+   "place": "Makki",
+   "order": 3,
+   "para": 29,
+   "words": 227,
+   "letters": 847,
+   "slug": "al-muzzammil"
+  },
+  {
+   "id": 74,
+   "ar": "اَلْمُدَّثِّر",
+   "roman": "Al Mudassir",
+   "en": "The Cloaked One",
+   "ayahs": 56,
+   "rukus": 3,
+   "place": "Makki",
+   "order": 4,
+   "para": 29,
+   "words": 288,
+   "letters": 1023,
+   "slug": "al-mudassir"
+  },
+  {
+   "id": 75,
+   "ar": "اَلْقِيَامَة",
+   "roman": "Al Qiyamah",
+   "en": "The Resurrection",
+   "ayahs": 40,
+   "rukus": 2,
+   "place": "Makki",
+   "order": 31,
+   "para": 29,
+   "words": 180,
+   "letters": 671,
+   "slug": "al-qiyamah"
+  },
+  {
+   "id": 76,
+   "ar": "اَلدَّهْر (اَلْاِنْسَان)",
+   "roman": "Al Insan",
+   "en": "The Man",
+   "ayahs": 31,
+   "rukus": 2,
+   "place": "Madani",
+   "order": 98,
+   "para": 29,
+   "words": 278,
+   "letters": 1079,
+   "slug": "ad-dahr"
+  },
+  {
+   "id": 77,
+   "ar": "اَلْمُرْسَلٰت",
+   "roman": "Al Mursalat",
+   "en": "The Emissaries",
+   "ayahs": 50,
+   "rukus": 2,
+   "place": "Makki",
+   "order": 33,
+   "para": 29,
+   "words": 198,
+   "letters": 824,
+   "slug": "al-mursalat"
+  },
+  {
+   "id": 78,
+   "ar": "اَلنَّبَا",
+   "roman": "An Naba",
+   "en": "The Tidings",
+   "ayahs": 40,
+   "rukus": 2,
+   "place": "Makki",
+   "order": 80,
+   "para": 30,
+   "words": 198,
+   "letters": 778,
+   "slug": "an-naba"
+  },
+  {
+   "id": 79,
+   "ar": "اَلنَّازِعَات",
+   "roman": "An Naziat",
+   "en": "Those who drag forth",
+   "ayahs": 46,
+   "rukus": 2,
+   "place": "Makki",
+   "order": 81,
+   "para": 30,
+   "words": 194,
+   "letters": 776,
+   "slug": "an-naziat"
+  },
+  {
+   "id": 80,
+   "ar": "عَبَس",
+   "roman": "Abasa",
+   "en": "He Frowned",
+   "ayahs": 42,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 24,
+   "para": 30,
+   "words": 151,
+   "letters": 552,
+   "slug": "abasa"
+  },
+  {
+   "id": 81,
+   "ar": "اَلتَّكْوِيْر",
+   "roman": "At Takwir",
+   "en": "The Overthrowing",
+   "ayahs": 29,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 7,
+   "para": 30,
+   "words": 122,
+   "letters": 430,
+   "slug": "at-takwir"
+  },
+  {
+   "id": 82,
+   "ar": "اَلْاِنْفِطَار",
+   "roman": "Al Infitar",
+   "en": "The Cleaving",
+   "ayahs": 19,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 82,
+   "para": 30,
+   "words": 89,
+   "letters": 331,
+   "slug": "al-infitar"
+  },
+  {
+   "id": 83,
+   "ar": "اَلْمُطَفِّفِيْن",
+   "roman": "Al Mutaffifin",
+   "en": "The Defrauding",
+   "ayahs": 36,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 86,
+   "para": 30,
+   "words": 180,
+   "letters": 743,
+   "slug": "al-mutaffifin"
+  },
+  {
+   "id": 84,
+   "ar": "اَلْاِنْشِقَاق",
+   "roman": "Al Inshiqaq",
+   "en": "The Sundering",
+   "ayahs": 25,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 83,
+   "para": 30,
+   "words": 123,
+   "letters": 439,
+   "slug": "al-inshiqaq"
+  },
+  {
+   "id": 85,
+   "ar": "اَلْبُرُوْج",
+   "roman": "Al Buruj",
+   "en": "The Mansions of the Stars",
+   "ayahs": 22,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 27,
+   "para": 30,
+   "words": 124,
+   "letters": 461,
+   "slug": "al-buruj"
+  },
+  {
+   "id": 86,
+   "ar": "اَلطَّارِق",
+   "roman": "At Tariq",
+   "en": "The Nightcommer",
+   "ayahs": 17,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 36,
+   "para": 30,
+   "words": 70,
+   "letters": 253,
+   "slug": "at-tariq"
+  },
+  {
+   "id": 87,
+   "ar": "اَلْاَعْلٰی",
+   "roman": "Al Ala",
+   "en": "The Most High",
+   "ayahs": 19,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 8,
+   "para": 30,
+   "words": 82,
+   "letters": 295,
+   "slug": "al-ala"
+  },
+  {
+   "id": 88,
+   "ar": "اَلْغَاشِيَة",
+   "roman": "Al Ghashiyah",
+   "en": "The Overwhelming",
+   "ayahs": 26,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 68,
+   "para": 30,
+   "words": 100,
+   "letters": 382,
+   "slug": "al-ghashiyah"
+  },
+  {
+   "id": 89,
+   "ar": "اَلْفَجْر",
+   "roman": "Al Fajr",
+   "en": "The Dawn",
+   "ayahs": 30,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 10,
+   "para": 30,
+   "words": 156,
+   "letters": 580,
+   "slug": "al-fajr"
+  },
+  {
+   "id": 90,
+   "ar": "اَلْبَـلَد",
+   "roman": "Al Balad",
+   "en": "The City",
+   "ayahs": 20,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 35,
+   "para": 30,
+   "words": 92,
+   "letters": 337,
+   "slug": "al-balad"
+  },
+  {
+   "id": 91,
+   "ar": "اَلشَّمْس",
+   "roman": "Ash Shams",
+   "en": "The Sun",
+   "ayahs": 15,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 26,
+   "para": 30,
+   "words": 69,
+   "letters": 250,
+   "slug": "ash-shams"
+  },
+  {
+   "id": 92,
+   "ar": "اَلَّيْل",
+   "roman": "Al Lail",
+   "en": "The Night",
+   "ayahs": 21,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 9,
+   "para": 30,
+   "words": 87,
+   "letters": 313,
+   "slug": "al-lail"
+  },
+  {
+   "id": 93,
+   "ar": "اَلْضُّحٰی",
+   "roman": "Ad Duha",
+   "en": "The Morning Hours",
+   "ayahs": 11,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 11,
+   "para": 30,
+   "words": 49,
+   "letters": 164,
+   "slug": "ad-duha"
+  },
+  {
+   "id": 94,
+   "ar": "اَلَمْ نَشْرَ ح",
+   "roman": "Alam Nashrah",
+   "en": "The Relief",
+   "ayahs": 8,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 12,
+   "para": 30,
+   "words": 30,
+   "letters": 102,
+   "slug": "alam-anashrah"
+  },
+  {
+   "id": 95,
+   "ar": "اَلتِّیْن",
+   "roman": "At Tin",
+   "en": "The Fig",
+   "ayahs": 8,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 28,
+   "para": 30,
+   "words": 39,
+   "letters": 157,
+   "slug": "at-tin"
+  },
+  {
+   "id": 96,
+   "ar": "اَلْعَلَق",
+   "roman": "Al Alaq",
+   "en": "The Clot",
+   "ayahs": 19,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 1,
+   "para": 30,
+   "words": 76,
+   "letters": 288,
+   "slug": "al-alaq"
+  },
+  {
+   "id": 97,
+   "ar": "اَلْقَدَر",
+   "roman": "Al Qadr",
+   "en": "The Power",
+   "ayahs": 5,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 25,
+   "para": 30,
+   "words": 32,
+   "letters": 112,
+   "slug": "al-qadr"
+  },
+  {
+   "id": 98,
+   "ar": "اَلْبَيِّنَة",
+   "roman": "Al Bayyinah",
+   "en": "The Clear Proof",
+   "ayahs": 8,
+   "rukus": 1,
+   "place": "Madani",
+   "order": 100,
+   "para": 30,
+   "words": 103,
+   "letters": 396,
+   "slug": "al-baiyinah"
+  },
+  {
+   "id": 99,
+   "ar": "اَلزِّلْزَال",
+   "roman": "Al Zalzalah",
+   "en": "The Earthquake",
+   "ayahs": 8,
+   "rukus": 1,
+   "place": "Madani",
+   "order": 93,
+   "para": 30,
+   "words": 39,
+   "letters": 158,
+   "slug": "az-zilzal"
+  },
+  {
+   "id": 100,
+   "ar": "اَلْعٰدِيٰت",
+   "roman": "Al Adiyat",
+   "en": "The Courser",
+   "ayahs": 11,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 14,
+   "para": 30,
+   "words": 44,
+   "letters": 165,
+   "slug": "al-adiyat"
+  },
+  {
+   "id": 101,
+   "ar": "اَلْقَارِعَة",
+   "roman": "Al Qariah",
+   "en": "The Calamity",
+   "ayahs": 11,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 30,
+   "para": 30,
+   "words": 39,
+   "letters": 160,
+   "slug": "al-qariah"
+  },
+  {
+   "id": 102,
+   "ar": "اَلتَّكَاثُر",
+   "roman": "At Takasur",
+   "en": "The Rivalry in world increase",
+   "ayahs": 8,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 16,
+   "para": 30,
+   "words": 28,
+   "letters": 123,
+   "slug": "at-takasur"
+  },
+  {
+   "id": 103,
+   "ar": "اَلْعَصْر",
+   "roman": "Al Asr",
+   "en": "The Declining Day",
+   "ayahs": 3,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 13,
+   "para": 30,
+   "words": 18,
+   "letters": 71,
+   "slug": "al-asr"
+  },
+  {
+   "id": 104,
+   "ar": "اَلْهُمَزَة",
+   "roman": "Al Humazah",
+   "en": "The Traducer",
+   "ayahs": 9,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 32,
+   "para": 30,
+   "words": 35,
+   "letters": 134,
+   "slug": "al-humazah"
+  },
+  {
+   "id": 105,
+   "ar": "اَلْفِيْل",
+   "roman": "Al Feel",
+   "en": "The Elephant",
+   "ayahs": 5,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 19,
+   "para": 30,
+   "words": 24,
+   "letters": 96,
+   "slug": "al-fil"
+  },
+  {
+   "id": 106,
+   "ar": "قُـرَيْش",
+   "roman": "Quraish",
+   "en": "Quraysh",
+   "ayahs": 4,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 29,
+   "para": 30,
+   "words": 19,
+   "letters": 74,
+   "slug": "qiraish"
+  },
+  {
+   "id": 107,
+   "ar": "اَلْمَاعُوْن",
+   "roman": "Al Maun",
+   "en": "The Small kindnesses",
+   "ayahs": 7,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 17,
+   "para": 30,
+   "words": 27,
+   "letters": 114,
+   "slug": "al-maun"
+  },
+  {
+   "id": 108,
+   "ar": "اَلْـكَوْثَر",
+   "roman": "Al Kausar",
+   "en": "The Abundance",
+   "ayahs": 3,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 15,
+   "para": 30,
+   "words": 11,
+   "letters": 42,
+   "slug": "al-kausar"
+  },
+  {
+   "id": 109,
+   "ar": "اَلْكَافِرُوْن",
+   "roman": "Al Kafirun",
+   "en": "The Disbelievers",
+   "ayahs": 6,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 18,
+   "para": 30,
+   "words": 30,
+   "letters": 95,
+   "slug": "al-kafiroon"
+  },
+  {
+   "id": 110,
+   "ar": "اَلنَّصْر",
+   "roman": "An Nasr",
+   "en": "The Divine Support",
+   "ayahs": 3,
+   "rukus": 1,
+   "place": "Madani",
+   "order": 114,
+   "para": 30,
+   "words": 22,
+   "letters": 80,
+   "slug": "an-nasr"
+  },
+  {
+   "id": 111,
+   "ar": "اَللَّھَب",
+   "roman": "Al Lahab",
+   "en": "The Palm Fiber",
+   "ayahs": 5,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 6,
+   "para": 30,
+   "words": 26,
+   "letters": 81,
+   "slug": "al-lahab"
+  },
+  {
+   "id": 112,
+   "ar": "اَلْاِخْلَاص",
+   "roman": "Al Ikhlas",
+   "en": "The Sincerity",
+   "ayahs": 4,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 22,
+   "para": 30,
+   "words": 17,
+   "letters": 47,
+   "slug": "al-ikhlas"
+  },
+  {
+   "id": 113,
+   "ar": "اَلْفَلَق",
+   "roman": "Al Falaq",
+   "en": "The Daybreak",
+   "ayahs": 5,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 20,
+   "para": 30,
+   "words": 26,
+   "letters": 71,
+   "slug": "al-falaq"
+  },
+  {
+   "id": 114,
+   "ar": "اَلنَّاس",
+   "roman": "An Nas",
+   "en": "Mankind",
+   "ayahs": 6,
+   "rukus": 1,
+   "place": "Makki",
+   "order": 21,
+   "para": 30,
+   "words": 21,
+   "letters": 80,
+   "slug": "an-nas"
+  }
+ ],
+ "juz": [
+  {
+   "id": 1,
+   "ar": "الٓمّٓ",
+   "roman": "Alif Lam Meem",
+   "start": [
+    1,
+    1
+   ],
+   "end": [
+    2,
+    141
+   ],
+   "ayahs": 148,
+   "rukus": 17,
+   "surahs": [
+    1,
+    2
+   ]
+  },
+  {
+   "id": 2,
+   "ar": "سَیَقُوْلُ",
+   "roman": "Sayaqool",
+   "start": [
+    2,
+    142
+   ],
+   "end": [
+    2,
+    252
+   ],
+   "ayahs": 111,
+   "rukus": 16,
+   "surahs": [
+    2
+   ]
+  },
+  {
+   "id": 3,
+   "ar": "تِلْكَ الرُّسُلُ",
+   "roman": "Tilkal Rusul",
+   "start": [
+    2,
+    253
+   ],
+   "end": [
+    3,
+    91
+   ],
+   "ayahs": 125,
+   "rukus": 17,
+   "surahs": [
+    2,
+    3
+   ]
+  },
+  {
+   "id": 4,
+   "ar": "لَنْ  تَنَالُوا",
+   "roman": "Lan Tana Loo",
+   "start": [
+    3,
+    92
+   ],
+   "end": [
+    4,
+    23
+   ],
+   "ayahs": 132,
+   "rukus": 13,
+   "surahs": [
+    3,
+    4
+   ]
+  },
+  {
+   "id": 5,
+   "ar": "وَ الْمُحْصَنٰتُ",
+   "roman": "Wal Mohsanat",
+   "start": [
+    4,
+    24
+   ],
+   "end": [
+    4,
+    147
+   ],
+   "ayahs": 124,
+   "rukus": 17,
+   "surahs": [
+    4
+   ]
+  },
+  {
+   "id": 6,
+   "ar": "لَا یُحِبُّ اللّٰهُ",
+   "roman": "La Yuhibbullah",
+   "start": [
+    4,
+    148
+   ],
+   "end": [
+    5,
+    82
+   ],
+   "ayahs": 111,
+   "rukus": 14,
+   "surahs": [
+    4,
+    5
+   ]
+  },
+  {
+   "id": 7,
+   "ar": "وَ اِذَا سَمِعُوْا",
+   "roman": "Wa Iza Samiu",
+   "start": [
+    5,
+    83
+   ],
+   "end": [
+    6,
+    110
+   ],
+   "ayahs": 148,
+   "rukus": 19,
+   "surahs": [
+    5,
+    6
+   ]
+  },
+  {
+   "id": 8,
+   "ar": "وَ لَوْ اَنَّنَا",
+   "roman": "Wa Lau Annana",
+   "start": [
+    6,
+    111
+   ],
+   "end": [
+    7,
+    87
+   ],
+   "ayahs": 142,
+   "rukus": 17,
+   "surahs": [
+    6,
+    7
+   ]
+  },
+  {
+   "id": 9,
+   "ar": "قَالَ الْمَلَاُ",
+   "roman": "Qalal Malao",
+   "start": [
+    7,
+    88
+   ],
+   "end": [
+    8,
+    40
+   ],
+   "ayahs": 159,
+   "rukus": 18,
+   "surahs": [
+    7,
+    8
+   ]
+  },
+  {
+   "id": 10,
+   "ar": "وَ اعْلَمُوْۤا",
+   "roman": "Wa A'lamu",
+   "start": [
+    8,
+    41
+   ],
+   "end": [
+    9,
+    93
+   ],
+   "ayahs": 128,
+   "rukus": 17,
+   "surahs": [
+    8,
+    9
+   ]
+  },
+  {
+   "id": 11,
+   "ar": "یَعْتَذِرُوْنَ",
+   "roman": "Yatazeroon",
+   "start": [
+    9,
+    94
+   ],
+   "end": [
+    11,
+    5
+   ],
+   "ayahs": 150,
+   "rukus": 16,
+   "surahs": [
+    9,
+    10,
+    11
+   ]
+  },
+  {
+   "id": 12,
+   "ar": "وَ مَا مِنْ دَآبَّةٍ",
+   "roman": "Wa Mamin Da'abat",
+   "start": [
+    11,
+    6
+   ],
+   "end": [
+    12,
+    52
+   ],
+   "ayahs": 170,
+   "rukus": 16,
+   "surahs": [
+    11,
+    12
+   ]
+  },
+  {
+   "id": 13,
+   "ar": "وَ مَاۤ اُبَرِّئُ",
+   "roman": "Wa Ma Ubrioo",
+   "start": [
+    12,
+    53
+   ],
+   "end": [
+    15,
+    1
+   ],
+   "ayahs": 155,
+   "rukus": 19,
+   "surahs": [
+    12,
+    13,
+    14,
+    15
+   ]
+  },
+  {
+   "id": 14,
+   "ar": "رُبَمَا",
+   "roman": "Rubama",
+   "start": [
+    15,
+    2
+   ],
+   "end": [
+    16,
+    128
+   ],
+   "ayahs": 226,
+   "rukus": 21,
+   "surahs": [
+    15,
+    16
+   ]
+  },
+  {
+   "id": 15,
+   "ar": "سُبْحٰنَ الَّذِیْۤ",
+   "roman": "Subhanallazi",
+   "start": [
+    17,
+    1
+   ],
+   "end": [
+    18,
+    74
+   ],
+   "ayahs": 185,
+   "rukus": 21,
+   "surahs": [
+    17,
+    18
+   ]
+  },
+  {
+   "id": 16,
+   "ar": "قَالَ اَلَمْ",
+   "roman": "Qal Alam",
+   "start": [
+    18,
+    75
+   ],
+   "end": [
+    20,
+    135
+   ],
+   "ayahs": 269,
+   "rukus": 16,
+   "surahs": [
+    18,
+    19,
+    20
+   ]
+  },
+  {
+   "id": 17,
+   "ar": "اِقْتَرَبَ لِلنَّاسِ",
+   "roman": "Aqtarabo",
+   "start": [
+    21,
+    1
+   ],
+   "end": [
+    22,
+    78
+   ],
+   "ayahs": 190,
+   "rukus": 17,
+   "surahs": [
+    21,
+    22
+   ]
+  },
+  {
+   "id": 18,
+   "ar": "قَدْ اَفْلَحَ",
+   "roman": "Qadd Aflaha",
+   "start": [
+    23,
+    1
+   ],
+   "end": [
+    25,
+    20
+   ],
+   "ayahs": 202,
+   "rukus": 17,
+   "surahs": [
+    23,
+    24,
+    25
+   ]
+  },
+  {
+   "id": 19,
+   "ar": "وَ قَالَ الَّذِیْنَ",
+   "roman": "Wa Qalallazina",
+   "start": [
+    25,
+    21
+   ],
+   "end": [
+    27,
+    59
+   ],
+   "ayahs": 343,
+   "rukus": 19,
+   "surahs": [
+    25,
+    26,
+    27
+   ]
+  },
+  {
+   "id": 20,
+   "ar": "اَمَّنْ خَلَقَ",
+   "roman": "Amman Khalaq",
+   "start": [
+    27,
+    60
+   ],
+   "end": [
+    29,
+    44
+   ],
+   "ayahs": 166,
+   "rukus": 16,
+   "surahs": [
+    27,
+    28,
+    29
+   ]
+  },
+  {
+   "id": 21,
+   "ar": "اُتْلُ مَاۤ اُوْحِیَ",
+   "roman": "Utlu Ma Oohi",
+   "start": [
+    29,
+    45
+   ],
+   "end": [
+    33,
+    30
+   ],
+   "ayahs": 179,
+   "rukus": 19,
+   "surahs": [
+    29,
+    30,
+    31,
+    32,
+    33
+   ]
+  },
+  {
+   "id": 22,
+   "ar": "وَ مَنْ یَّقْنُتْ",
+   "roman": "Wa Manyaqnut",
+   "start": [
+    33,
+    31
+   ],
+   "end": [
+    36,
+    21
+   ],
+   "ayahs": 163,
+   "rukus": 18,
+   "surahs": [
+    33,
+    34,
+    35,
+    36
+   ]
+  },
+  {
+   "id": 23,
+   "ar": "وَ مَا لِیَ",
+   "roman": "Wa Mali",
+   "start": [
+    36,
+    22
+   ],
+   "end": [
+    39,
+    31
+   ],
+   "ayahs": 363,
+   "rukus": 17,
+   "surahs": [
+    36,
+    37,
+    38,
+    39
+   ]
+  },
+  {
+   "id": 24,
+   "ar": "فَمَنْ اَظْلَمُ",
+   "roman": "Faman Azlam",
+   "start": [
+    39,
+    32
+   ],
+   "end": [
+    41,
+    46
+   ],
+   "ayahs": 175,
+   "rukus": 19,
+   "surahs": [
+    39,
+    40,
+    41
+   ]
+  },
+  {
+   "id": 25,
+   "ar": "اِلَیْهِ یُرَدُّ",
+   "roman": "Elahe Yuruddo",
+   "start": [
+    41,
+    47
+   ],
+   "end": [
+    45,
+    37
+   ],
+   "ayahs": 246,
+   "rukus": 20,
+   "surahs": [
+    41,
+    42,
+    43,
+    44,
+    45
+   ]
+  },
+  {
+   "id": 26,
+   "ar": "حٰمٓ",
+   "roman": "Ha'a Meem",
+   "start": [
+    46,
+    1
+   ],
+   "end": [
+    51,
+    30
+   ],
+   "ayahs": 195,
+   "rukus": 18,
+   "surahs": [
+    46,
+    47,
+    48,
+    49,
+    50,
+    51
+   ]
+  },
+  {
+   "id": 27,
+   "ar": "قَالَ فَمَا خَطْبُكُمْ",
+   "roman": "Qala Fama Khatbukum",
+   "start": [
+    51,
+    31
+   ],
+   "end": [
+    57,
+    29
+   ],
+   "ayahs": 399,
+   "rukus": 20,
+   "surahs": [
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57
+   ]
+  },
+  {
+   "id": 28,
+   "ar": "قَدْ سَمِعَ اللّٰهُ",
+   "roman": "Qad Sami Allah",
+   "start": [
+    58,
+    1
+   ],
+   "end": [
+    66,
+    12
+   ],
+   "ayahs": 137,
+   "rukus": 20,
+   "surahs": [
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66
+   ]
+  },
+  {
+   "id": 29,
+   "ar": "تَبٰرَكَ الَّذِیْ",
+   "roman": "Tabarakallazi",
+   "start": [
+    67,
+    1
+   ],
+   "end": [
+    77,
+    50
+   ],
+   "ayahs": 431,
+   "rukus": 23,
+   "surahs": [
+    67,
+    68,
+    69,
+    70,
+    71,
+    72,
+    73,
+    74,
+    75,
+    76,
+    77
+   ]
+  },
+  {
+   "id": 30,
+   "ar": "عَمَّ",
+   "roman": "Amma Yatasa'aloon",
+   "start": [
+    78,
+    1
+   ],
+   "end": [
+    114,
+    6
+   ],
+   "ayahs": 564,
+   "rukus": 39,
+   "surahs": [
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84,
+    85,
+    86,
+    87,
+    88,
+    89,
+    90,
+    91,
+    92,
+    93,
+    94,
+    95,
+    96,
+    97,
+    98,
+    99,
+    100,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    107,
+    108,
+    109,
+    110,
+    111,
+    112,
+    113,
+    114
+   ]
+  }
+ ],
+ "sajdas": [
+  [
+   7,
+   206
+  ],
+  [
+   13,
+   15
+  ],
+  [
+   16,
+   50
+  ],
+  [
+   17,
+   109
+  ],
+  [
+   19,
+   58
+  ],
+  [
+   22,
+   18
+  ],
+  [
+   22,
+   77
+  ],
+  [
+   25,
+   60
+  ],
+  [
+   27,
+   26
+  ],
+  [
+   32,
+   15
+  ],
+  [
+   38,
+   24
+  ],
+  [
+   41,
+   38
+  ],
+  [
+   53,
+   62
+  ],
+  [
+   84,
+   21
+  ],
+  [
+   96,
+   19
+  ]
+ ]
+}

@@ -46,8 +46,10 @@ class _PrayerTimeState extends State<PrayerTime> {
     });
   }
 
+  // Azan alerts need the notification permission; ask here too, in case it
+  // was dismissed at startup.
   Future<void> _initializeNotifications() async {
-    await PrayerNotificationService.initialize();
+    await PrayerNotificationService.requestPermissions();
   }
 
   Future<void> _initMadhab() async {
@@ -68,6 +70,7 @@ class _PrayerTimeState extends State<PrayerTime> {
 
   Future<void> _togglePrayerNotif(String prayerKey, bool value) async {
     await SavedPrefernces.setPrayerNotificationEnabled(prayerKey, value);
+    if (!mounted) return;
     setState(() => _prayerToggles[prayerKey] = value);
 
     final prayerProvider = context.read<PrayerProvider>();
@@ -128,7 +131,12 @@ class _PrayerTimeState extends State<PrayerTime> {
                   color: themeProvider.selectedTheme.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: Text(DateFormat("h:mm:ss a").format(DateTime.now()),
+                child: Text(
+                    DateFormat(
+                      MediaQuery.alwaysUse24HourFormatOf(context)
+                          ? 'HH:mm:ss'
+                          : 'h:mm:ss a',
+                    ).format(DateTime.now()),
                     style: TextStyle(
                         fontSize: 11,
                         color: themeProvider.selectedTheme,
@@ -723,7 +731,20 @@ class _PrayerTimeState extends State<PrayerTime> {
                                       ),
                                       const SizedBox(width: 15),
                                     ],
-                                    Text(prayer["time"],
+                                    Text(
+                                        () {
+                                          final when =
+                                              prayer["dateTime"] as DateTime?;
+                                          if (when == null) {
+                                            return prayer["time"].toString();
+                                          }
+                                          final use24 =
+                                              MediaQuery.alwaysUse24HourFormatOf(
+                                                  context);
+                                          return DateFormat(
+                                            use24 ? 'HH:mm' : 'h:mm a',
+                                          ).format(when);
+                                        }(),
                                         style: TextStyle(
                                             fontWeight: FontWeight.w900,
                                             fontSize: 18,
@@ -779,6 +800,7 @@ class _PrayerTimeState extends State<PrayerTime> {
       onTap: () async {
         if (!active) {
           await SavedPrefernces.setMadhab(val);
+          if (!mounted) return;
           setState(() => _madhab = val);
           Provider.of<PrayerProvider>(context, listen: false)
               .fetchPrayerData(forceRefresh: true);

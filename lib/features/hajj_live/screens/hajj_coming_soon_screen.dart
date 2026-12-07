@@ -73,6 +73,7 @@ class _HajjComingSoonScreenState extends State<HajjComingSoonScreen>
     try {
       final String jsonStr =
           await rootBundle.loadString('assets/json_data/hajj.json');
+      if (!mounted) return;
       setState(() {
         _hajjData = jsonDecode(jsonStr);
       });

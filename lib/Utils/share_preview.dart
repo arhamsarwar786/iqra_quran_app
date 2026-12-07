@@ -198,24 +198,35 @@ class _SharePreviewState extends State<SharePreview> {
     if (_format == _Format.video) _play();
   }
 
+  // True once the video has played to the end. The player can stop a few
+  // milliseconds short of the reported duration, so allow a small margin.
+  bool _ended(VideoPlayerValue value) =>
+      value.isCompleted ||
+      (value.duration > Duration.zero &&
+          value.position >=
+              value.duration - const Duration(milliseconds: 300));
+
   // The video has its own sound, so pause any recitation already playing.
-  void _play() {
+  Future<void> _play() async {
     final player = _player;
     if (player == null) return;
     final recitation = context.read<AudioProvider>();
     if (recitation.isPlaying) recitation.pausePlayback();
     // Play again from the start once it has finished.
-    final value = player.value;
-    if (value.duration > Duration.zero && value.position >= value.duration) {
-      player.seekTo(Duration.zero);
-    }
-    player.play();
+    if (_ended(player.value)) await player.seekTo(Duration.zero);
+    await player.play();
   }
 
+  // Tap: pause while playing; play otherwise, from the start after the end.
   void _togglePlay() {
     final player = _player;
     if (player == null) return;
-    setState(() => player.value.isPlaying ? player.pause() : _play());
+    final value = player.value;
+    if (value.isPlaying && !_ended(value)) {
+      player.pause();
+    } else {
+      _play();
+    }
   }
 
   void _selectFormat(_Format format) {

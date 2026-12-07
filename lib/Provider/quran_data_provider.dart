@@ -17,6 +17,40 @@ import '../Services/recitation_playlist.dart';
 /// Decodes raw UTF-8 bytes → String in an isolate (avoids blocking UI thread).
 String _bytesToString(Uint8List bytes) => utf8.decode(bytes);
 
+/// The raw asset files, sent to the parsing isolate.
+class _RawQuran {
+  final Uint8List quran;
+  final String para;
+  final String sajda;
+  final String surah;
+  const _RawQuran(this.quran, this.para, this.sajda, this.surah);
+}
+
+/// Everything parsed, returned from the isolate in one go.
+class _ParsedQuran {
+  final List<Aya> ayats;
+  final List<ParaMetadata> paras;
+  final List<RukoModel> rukus;
+  final List<SajdaModel> sajdas;
+  final List<SurahMetadata> surahs;
+  const _ParsedQuran(
+      this.ayats, this.paras, this.rukus, this.sajdas, this.surahs);
+}
+
+_ParsedQuran _parseAll(_RawQuran raw) {
+  final ayats = _parseQuranJson(_bytesToString(raw.quran));
+  final paras = (json.decode(raw.para) as List<dynamic>)
+      .map((j) => ParaMetadata.fromJson(j as Map<String, dynamic>))
+      .toList(growable: false);
+  return _ParsedQuran(
+    ayats,
+    paras,
+    _generateRukuIsolate(ayats),
+    _parseSajdaIsolate(raw.sajda),
+    _parseSurahIsolate(raw.surah),
+  );
+}
+
 /// Parses the full JSON string and returns a List<Aya> in an isolate.
 /// Using compute() here is safe — Flutter's compute() uses Isolate.run()
 /// internally which supports transferring arbitrary Dart objects.
@@ -186,45 +220,36 @@ class QuranDataProvider extends ChangeNotifier {
   Future<void> _doLoad() async {
     debugPrint('QuranData: Reading quran2026.json bytes…');
 
-    // ── 1. Read as bytes (non-blocking, doesn't hold 2 copies) ───
-    final ByteData byteData =
-        await rootBundle.load('assets/extraction/quran2026.json');
-    _setProgress(0.08);
+    // ── 1. Read the asset files (native reads; quick) ────────────
+    final results = await Future.wait<Object>([
+      rootBundle.load('assets/extraction/quran2026.json'),
+      rootBundle.loadString('assets/extraction/para.json'),
+      rootBundle.loadString('assets/extraction/sajda.json'),
+      rootBundle.loadString('assets/extraction/surah.json'),
+    ]);
+    _setProgress(0.12);
 
-    // ── 2. Decode bytes → String in background isolate ───────────
-    final String jsonString =
-        await compute(_bytesToString, byteData.buffer.asUint8List());
-    _setProgress(0.18);
-    debugPrint('QuranData: JSON = ${jsonString.length} chars');
-
-    // ── 3. Parse JSON → List<Aya> in background isolate ──────────
-    _setProgress(0.25);
-    _quranData = await compute(_parseQuranJson, jsonString);
-    _setProgress(0.50);
-    debugPrint('QuranData: Parsed ${_quranData.length} ayats');
-
-    // ── 4. Load small metadata files ─────────────────────────────
-    _setProgress(0.55);
-    final String paraJson =
-        await rootBundle.loadString('assets/extraction/para.json');
-    final List<dynamic> paraList = json.decode(paraJson) as List<dynamic>;
-    _paraMetadata = paraList
-        .map((j) => ParaMetadata.fromJson(j as Map<String, dynamic>))
-        .toList(growable: false);
-    _setProgress(0.62);
-
-    _rukoData = await compute(_generateRukuIsolate, _quranData);
-    _setProgress(0.72);
-
-    final String sajdaJson =
-        await rootBundle.loadString('assets/extraction/sajda.json');
-    _sajdaData = await compute(_parseSajdaIsolate, sajdaJson);
-    _setProgress(0.78);
-
-    final String surahJson =
-        await rootBundle.loadString('assets/extraction/surah.json');
-    _surahMetadata = await compute(_parseSurahIsolate, surahJson);
+    // ── 2. Decode and parse everything in ONE background isolate ─
+    // The 12 MB of JSON never touches the UI thread, and the parsed
+    // lists come back without being copied (Isolate.exit), so the
+    // splash keeps animating. Earlier this took several isolates and
+    // copied the whole Quran into and out of them.
+    final parsed = await compute(
+      _parseAll,
+      _RawQuran(
+        (results[0] as ByteData).buffer.asUint8List(),
+        results[1] as String,
+        results[2] as String,
+        results[3] as String,
+      ),
+    );
+    _quranData = parsed.ayats;
+    _paraMetadata = parsed.paras;
+    _rukoData = parsed.rukus;
+    _sajdaData = parsed.sajdas;
+    _surahMetadata = parsed.surahs;
     _setProgress(0.85);
+    debugPrint('QuranData: Parsed ${_quranData.length} ayats');
 
     // ── 5. Build fast lookup counts ───────────────────────────────
     _buildCounts();
@@ -379,7 +404,7 @@ class QuranDataProvider extends ChangeNotifier {
     return globalIndex + effectiveAyah;
   }
 
-  /// Verse-accurate Alafasy recitation URL for a verse as numbered in the
+  /// Verse-accurate recitation URL (current qari) for a verse as numbered in the
   /// app's data. See [RecitationPlaylist] for the Al-Fatiha mapping.
   static String recitationUrl(String? surahIdStr, String? ayatNumberStr) {
     final int surahId = (int.tryParse(surahIdStr ?? '1') ?? 1).clamp(1, 114);
@@ -400,7 +425,8 @@ class QuranDataProvider extends ChangeNotifier {
 
     // 1. Direct Verse Lookup (e.g. "2:255" or "18 10")
     final String q = query.trim().toLowerCase();
-    final match = RegExp(r'^(\d+)(?::|\ +)(\d+)$').firstMatch(q);
+    final match = RegExp(r'^(\d+)\s*[:：\-]\s*(\d+)$').firstMatch(q) ??
+        RegExp(r'^(\d+)\s+(\d+)$').firstMatch(q);
     if (match != null) {
       return _quranData
           .where((a) =>
@@ -410,6 +436,8 @@ class QuranDataProvider extends ChangeNotifier {
 
     // 2. Direct Linear Search (Zero-RAM Overhead, highly optimized for 1GB devices)
     final String normalizedQuery = normalizeArabic(q);
+    final hasArabicQuery = normalizedQuery.isNotEmpty &&
+        RegExp(r'[\u0600-\u06FF]').hasMatch(normalizedQuery);
 
     // Process search synchronously in memory. 6236 records takes ~1-3ms in Dart.
     final List<Aya> results = [];
@@ -417,7 +445,7 @@ class QuranDataProvider extends ChangeNotifier {
       bool isMatch = false;
 
       // Check Arabic
-      if (searchArabic) {
+      if (searchArabic && hasArabicQuery) {
         // Use the pre-cleaned "withoutArab" field for much faster and more accurate plain Arabic search
         final String targetArabic =
             (aya.withoutArab != null && aya.withoutArab!.isNotEmpty)
@@ -428,11 +456,16 @@ class QuranDataProvider extends ChangeNotifier {
             .contains(normalizedQuery)) {
           isMatch = true;
         }
+      } else if (searchArabic && !hasArabicQuery && normalizedQuery.isNotEmpty) {
+        // Latin query against stripped Arabic rarely helps; skip.
       }
 
-      // Check Translation
-      if (!isMatch && searchTranslation && aya.tarjumaIrfan != null) {
-        if (aya.tarjumaIrfan!.toLowerCase().contains(q)) {
+      // Check Translation (Irfan + Hind/Pak)
+      if (!isMatch && searchTranslation) {
+        final irfan = aya.tarjumaIrfan?.toLowerCase() ?? '';
+        final hind = aya.tarjumaHind?.toLowerCase() ?? '';
+        final pak = aya.tarjumaPak?.toLowerCase() ?? '';
+        if (irfan.contains(q) || hind.contains(q) || pak.contains(q)) {
           isMatch = true;
         }
       }
@@ -450,6 +483,25 @@ class QuranDataProvider extends ChangeNotifier {
     }
 
     return results;
+  }
+
+  /// Surahs whose Arabic / Roman / English name matches [query].
+  List<SurahMetadata> searchSurahs(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.length < 2) return const [];
+    final nq = normalizeArabic(q);
+    return [
+      for (final s in _surahMetadata)
+        if (s.ename.toLowerCase().contains(q) ||
+            s.tname.toLowerCase().contains(q) ||
+            s.romanEngName.toLowerCase().contains(q) ||
+            s.romanName.toLowerCase().contains(q) ||
+            s.searchSurahName.toLowerCase().contains(q) ||
+            normalizeArabic(s.name).contains(nq) ||
+            normalizeArabic(s.surahName).contains(nq) ||
+            s.index == q)
+          s,
+    ];
   }
 
   // ── Internal helpers ───────────────────────────────────────────

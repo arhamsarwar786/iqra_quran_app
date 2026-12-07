@@ -7,6 +7,7 @@ import '../Provider/audio_provider.dart';
 import '../Provider/quran_data_provider.dart';
 import '../Provider/theme_provider.dart';
 import '../Services/recitation_downloads.dart';
+import '../Services/recitation_playlist.dart';
 
 /// What tapping a download button does: start or resume the download,
 /// cancel it while it runs, or offer to remove it once saved.
@@ -121,10 +122,11 @@ class RecitationDownloadActions {
             const Expanded(child: Text('Download complete Quran?')),
           ],
         ),
-        content: const Text(
-            'The full recitation by Mishary Rashid Alafasy is about 1 GB. '
-            'We recommend Wi-Fi.\n\nAyahs you have already downloaded are '
-            'skipped, and you can stop at any time.'),
+        content: Text(
+            'The full recitation by ${RecitationPlaylist.reciterName} is '
+            'about 0.5–1.5 GB depending on quality. We recommend Wi-Fi.\n\n'
+            'Ayahs you have already downloaded are skipped, and you can '
+            'stop at any time.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

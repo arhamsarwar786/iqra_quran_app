@@ -8,7 +8,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../Provider/theme_provider.dart';
-import '../Services/verse_video.dart';
 import 'share_card.dart';
 import 'share_preview.dart';
 
@@ -265,12 +264,7 @@ class KalmaDuaShare {
       context,
       theme: bloc.selectedTheme,
       makeImage: makeImage,
-      makeVideo: (watermark, onProgress) async => VerseVideo.fromImage(
-        await makeImage(watermark),
-        background: Color.lerp(bloc.selectedTheme, Colors.black, 0.35)!,
-        onProgress: onProgress,
-      ),
-      videoDescription: 'The video shows this card as a short clip.',
+      // Image only: there is no recitation for this card, so a video would be silent.
     );
   }
 

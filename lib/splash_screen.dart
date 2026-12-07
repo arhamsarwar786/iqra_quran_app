@@ -8,6 +8,7 @@ import 'package:iqra/Provider/quran_data_provider.dart';
 import 'package:iqra/Screens/MainPage/main_screen.dart';
 import 'package:iqra/Screens/Permission/permission_screen.dart';
 import 'package:iqra/Services/analytics_service.dart';
+import 'package:iqra/Services/daily_ayah_service.dart';
 import 'package:iqra/Utils/constants.dart';
 import 'package:provider/provider.dart';
 
@@ -74,6 +75,9 @@ class _SplashScreenState extends State<SplashScreen>
     if (qProvider.isLoaded && !_navigated) {
       _navigated = true;
       qProvider.removeListener(_checkNavigation);
+
+      // Keep the next week of daily ayah notifications scheduled.
+      DailyAyahService.reschedule(qProvider);
 
       await Future.delayed(const Duration(milliseconds: 300));
       if (!mounted) return;

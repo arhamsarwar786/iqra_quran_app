@@ -76,6 +76,7 @@ class _FavoriteState extends State<Favorite> with SingleTickerProviderStateMixin
       keys.remove(key);
       await SavedPreferences.setBookmarkedAyats(keys.toList());
     }
+    if (!mounted) return;
     setState(() => bookmarkedAyats.removeWhere(
         (a) => a.surahId == aya.surahId && a.ayatNumber == aya.ayatNumber));
   }

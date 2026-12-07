@@ -31,6 +31,7 @@ class _AboutusState extends State<Aboutus> {
 
   Future<void> _initPackageInfo() async {
     final PackageInfo packageInfo = await PackageInfo.fromPlatform();
+    if (!mounted) return;
     setState(() {
       _version = "${packageInfo.version}+${packageInfo.buildNumber}";
     });
@@ -40,7 +41,8 @@ class _AboutusState extends State<Aboutus> {
     try {
       final String response =
           await rootBundle.loadString('assets/json_data/about_us.json');
-      final data = await json.decode(response);
+      final data = json.decode(response);
+      if (!mounted) return;
       setState(() {
         aboutData = data;
         isLoading = false;
@@ -350,7 +352,7 @@ class _AboutusState extends State<Aboutus> {
                                             _socialIcon(
                                               icon: FontAwesomeIcons.twitter,
                                               color: Colors.black,
-                                              url: "https://x.com/IqraThe91544",
+                                              url: "https://x.com/the_iqraquran",
                                             ),
                                             _socialIcon(
                                               icon: FontAwesomeIcons.tiktok,

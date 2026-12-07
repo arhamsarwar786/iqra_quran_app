@@ -13,14 +13,10 @@ import '../../../Provider/quran_data_provider.dart';
 import '../../../Provider/theme_provider.dart';
 import '../../../Services/quran_teacher/phrase_listener.dart';
 import '../../../Services/quran_teacher/teacher_api.dart';
-import '../../../Services/quran_teacher/word_recorder.dart';
 import '../../../Services/recitation_downloads.dart';
 
 /// How the learner practises.
 enum LearnMode {
-  /// The reciter says each word and the learner repeats it.
-  word,
-
   /// The learner recites the whole ayah; each word turns green or red as
   /// they go.
   ayah,
@@ -31,13 +27,6 @@ enum LearnMode {
 
 enum _Phase {
   loading,
-  // Word by word.
-  reciter,
-  yourTurn,
-  checking,
-  correct,
-  wrong,
-  paused,
   // Ayah and surah.
   ready,
   listening,
@@ -79,9 +68,9 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
   static const _modeKey = 'learn_mode';
 
   final AudioPlayer _reciter = AudioPlayer();
-  final WordRecorder _recorder = WordRecorder();
   final PhraseListener _listener = PhraseListener();
   StreamSubscription<Uint8List>? _phrases;
+  StreamSubscription<bool>? _speakingSub;
 
   /// Null until the learner has chosen how to learn.
   LearnMode? _mode;
@@ -100,11 +89,6 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
   _Phase _phase = _Phase.loading;
   String _message = '';
 
-  // Word by word: the word being taught, an index into _lesson.words.
-  int _word = 0;
-  int _attempts = 0;
-  int _firstTry = 0;
-
   // Ayah and surah: the first word not yet recited, null once all are.
   int? _nextToken;
   // Phrases sent to the teacher and not yet back.
@@ -112,19 +96,25 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
   Future<void> _queue = Future.value();
   // The word the reciter is saying while the whole ayah plays.
   int? _playingToken;
+  // Parallel highlight while the learner is speaking (ayah / surah modes):
+  // advances through expected words until the teacher confirms green/red.
+  int? _liveToken;
+  int _liveWordIndex = 0;
+  Timer? _liveTimer;
+  bool _isSpeaking = false;
   // Right and total words of each ayah recited, by index into ayats.
   final Map<int, _Score> _scores = {};
   // In a surah: going on to the next ayah by itself after this one.
   bool _autoNext = false;
+  // The last recitation of this ayah had red words: the learner has to get
+  // it right before moving on (going back is fine).
+  bool _mustFix = false;
+  // Recitations of this ayah that still had red words.
+  int _tries = 0;
 
   // Each run of the lesson has an id; loading another ayah, changing mode
   // or leaving starts a new one, and work of the old one stops.
   int _run = 0;
-  Completer<void> _stopRecording = Completer<void>();
-
-  // How long the learner takes over a word against the reciter, from their
-  // recent right words, so the tajweed check follows their own pace.
-  final List<double> _paceSamples = [];
 
   int _initialIndex() {
     if (widget.ayats.isEmpty) return 0;
@@ -136,7 +126,6 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
 
   Aya get _aya => _ayats[_ayahIndex];
   int get _surahId => int.tryParse(_aya.surahId ?? '') ?? 1;
-  bool get _reciting => _mode == LearnMode.ayah || _mode == LearnMode.surah;
 
   @override
   void initState() {
@@ -145,6 +134,7 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
     final audio = context.read<AudioProvider>();
     if (audio.isPlaying) audio.pausePlayback();
     _phrases = _listener.phrases.listen(_onPhrase);
+    _speakingSub = _listener.speaking.listen(_onSpeakingChanged);
     _start();
   }
 
@@ -156,6 +146,8 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
       for (final m in LearnMode.values) {
         if (m.name == name) saved = m;
       }
+      // Word by word was removed: people who used it go on ayah by ayah.
+      if (name == 'word') saved = LearnMode.ayah;
     } catch (_) {}
     if (!mounted) return;
     setState(() {
@@ -168,16 +160,12 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
   @override
   void dispose() {
     _run++;
-    _cancelRecording();
+    _stopLiveHighlight(clear: true);
     _phrases?.cancel();
+    _speakingSub?.cancel();
     _reciter.dispose();
-    _recorder.dispose();
     _listener.dispose();
     super.dispose();
-  }
-
-  void _cancelRecording() {
-    if (!_stopRecording.isCompleted) _stopRecording.complete();
   }
 
   bool _stale(int run) => !mounted || run != _run;
@@ -185,28 +173,91 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
   /// Stops whatever is going on: teaching, listening or playing.
   void _stopAll() {
     _run++;
-    _cancelRecording();
+    _stopLiveHighlight(clear: true);
     _listener.stop();
     _reciter.pause();
     _checking = 0;
     _playingToken = null;
+    _isSpeaking = false;
   }
 
-  Future<void> _chooseMode(LearnMode mode, {int? startToken}) async {
-    if (mode == _mode && startToken == null) return;
+  /// Live parallel highlight while the learner speaks in ayah / surah mode.
+  void _onSpeakingChanged(bool speaking) {
+    if (_phase != _Phase.listening) return;
+    if (!mounted) return;
+    setState(() => _isSpeaking = speaking);
+    if (speaking) {
+      _startLiveHighlight();
+    } else {
+      // Keep the last live word until the teacher marks green/red.
+      _liveTimer?.cancel();
+      _liveTimer = null;
+    }
+  }
+
+  void _startLiveHighlight() {
+    final lesson = _lesson;
+    if (lesson == null || lesson.words.isEmpty) return;
+    _liveTimer?.cancel();
+    var i = lesson.words.indexWhere((w) => w.token == _nextToken);
+    if (i < 0) i = 0;
+    // Skip words already marked in this ayah.
+    while (i < lesson.words.length && _states.containsKey(lesson.words[i].token)) {
+      i++;
+    }
+    if (i >= lesson.words.length) return;
+    _liveWordIndex = i;
+    if (mounted) setState(() => _liveToken = lesson.words[i].token);
+
+    void scheduleNext() {
+      final lessonNow = _lesson;
+      if (lessonNow == null || !mounted || _phase != _Phase.listening) return;
+      if (_liveWordIndex >= lessonNow.words.length) return;
+      final word = lessonNow.words[_liveWordIndex];
+      // Follow the reciter's timing, a little slower for the learner.
+      final waitMs =
+          (word.length.inMilliseconds.clamp(180, 2800) * 1.2).round();
+      _liveTimer = Timer(Duration(milliseconds: waitMs), () {
+        if (!mounted || _phase != _Phase.listening || !_isSpeaking) return;
+        _liveWordIndex++;
+        if (_liveWordIndex < lessonNow.words.length) {
+          setState(() => _liveToken = lessonNow.words[_liveWordIndex].token);
+          scheduleNext();
+        }
+      });
+    }
+
+    scheduleNext();
+  }
+
+  void _stopLiveHighlight({required bool clear}) {
+    _liveTimer?.cancel();
+    _liveTimer = null;
+    if (clear && mounted) {
+      setState(() {
+        _liveToken = null;
+        _isSpeaking = false;
+      });
+    } else if (clear) {
+      _liveToken = null;
+      _isSpeaking = false;
+    }
+  }
+
+  Future<void> _chooseMode(LearnMode mode) async {
+    if (mode == _mode) return;
     HapticFeedback.selectionClick();
     setState(() => _mode = mode);
-    _loadAyah(startToken: startToken);
+    _loadAyah();
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_modeKey, mode.name);
     } catch (_) {}
   }
 
-  /// Loads the current ayah's lesson. Word by word starts teaching at once
-  /// (from [startToken] if given); ayah and surah wait for the microphone
-  /// unless [listen].
-  Future<void> _loadAyah({bool listen = false, int? startToken}) async {
+  /// Loads the current ayah's lesson, then waits for the microphone unless
+  /// [listen].
+  Future<void> _loadAyah({bool listen = false}) async {
     _stopAll();
     final run = _run;
     setState(() {
@@ -214,16 +265,15 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
       _lesson = null;
       _states.clear();
       _heardFor.clear();
-      _word = 0;
-      _attempts = 0;
-      _firstTry = 0;
       _nextToken = null;
       _autoNext = false;
+      _mustFix = false;
+      _tries = 0;
       _message = '';
       _tokens = _aya.arabicText.trim().split(RegExp(r'\s+'));
     });
     try {
-      if (!await _recorder.hasPermission()) {
+      if (!await _listener.hasPermission()) {
         throw const TeacherException(
             'Allow microphone access so the teacher can hear you recite.');
       }
@@ -237,14 +287,8 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
       setState(() {
         _lesson = lesson;
         _nextToken = lesson.words.isEmpty ? null : lesson.words.first.token;
-        if (startToken != null) {
-          final i = lesson.words.indexWhere((w) => w.token == startToken);
-          if (i >= 0) _word = i;
-        }
       });
-      if (!_reciting) {
-        _teach(run);
-      } else if (listen) {
+      if (listen) {
         _startListening();
       } else {
         setState(() => _phase = _Phase.ready);
@@ -264,162 +308,6 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
     _message = message;
   }
 
-  // ── Word by word ─────────────────────────────────────────────────────────
-
-  /// The lesson loop for the current word, then the next, until the ayah is
-  /// done or the loop is stopped.
-  Future<void> _teach(int run) async {
-    final lesson = _lesson;
-    if (lesson == null) return;
-    while (!_stale(run) && _word < lesson.words.length) {
-      final word = lesson.words[_word];
-
-      // 1. The reciter says the word.
-      setState(() {
-        _phase = _Phase.reciter;
-        _message = 'Listen to the reciter';
-      });
-      await _playWord(word);
-      if (_stale(run)) return;
-
-      // 2. The learner says it.
-      setState(() {
-        _phase = _Phase.yourTurn;
-        _message = 'Your turn: recite the highlighted word';
-      });
-      _stopRecording = Completer<void>();
-      final recording =
-          await _recorder.recordWord(cancel: _stopRecording.future);
-      if (_stale(run) || recording == null) return;
-      if (!recording.spoke) {
-        setState(() {
-          _phase = _Phase.wrong;
-          _message =
-              "I couldn't hear you. Recite the word again, a little louder.";
-          _attempts++;
-        });
-        await Future<void>.delayed(const Duration(milliseconds: 1800));
-        continue;
-      }
-
-      // 3. The teacher checks it.
-      setState(() {
-        _phase = _Phase.checking;
-        _message = 'Checking…';
-      });
-      final WordCheck result;
-      try {
-        result = await TeacherApi.check(
-          recording: recording.file,
-          expected: _tokens[word.token],
-          surah: _surahId,
-          ayah: _aya.ayatNumberInt,
-          token: word.token,
-          pace: _pace,
-          ayahWords: _tokens.join(' '),
-        );
-      } on TeacherException catch (e) {
-        if (!_stale(run)) setState(() => _fail(e.message));
-        return;
-      }
-      if (_stale(run)) return;
-
-      if (result.correct) {
-        HapticFeedback.lightImpact();
-        _notePace(result);
-        setState(() {
-          if (_attempts == 0) _firstTry++;
-          _states[word.token] = _WordState.correct;
-          _phase = _Phase.correct;
-          _message = 'Correct, mashaAllah';
-          _attempts = 0;
-        });
-        await Future<void>.delayed(const Duration(milliseconds: 700));
-        if (_stale(run)) return;
-        setState(() => _word++);
-      } else {
-        HapticFeedback.mediumImpact();
-        setState(() {
-          _states[word.token] = _WordState.wrong;
-          _phase = _Phase.wrong;
-          _message = result.issues.isEmpty
-              ? 'Not quite. Listen again and repeat the word.'
-              : result.issues.first.message;
-          _attempts++;
-        });
-        // Time to read the advice before the reciter says it again.
-        await Future<void>.delayed(const Duration(milliseconds: 2200));
-      }
-    }
-    if (!_stale(run)) {
-      _scores[_ayahIndex] = _Score(_firstTry, lesson.words.length);
-      setState(() {
-        _phase = _Phase.ayahDone;
-        _message = '';
-      });
-    }
-  }
-
-  Future<void> _playWord(LessonWord word) async {
-    final start = word.start - const Duration(milliseconds: 40);
-    await _reciter.setClip(
-      start: start.isNegative ? Duration.zero : start,
-      end: word.end + const Duration(milliseconds: 60),
-    );
-    await _reciter.seek(Duration.zero);
-    // Completes when the clip has finished.
-    await _reciter.play();
-    await _reciter.pause();
-  }
-
-  double get _pace {
-    if (_paceSamples.length < 3) return 1;
-    final sorted = [..._paceSamples]..sort();
-    return sorted[sorted.length ~/ 2];
-  }
-
-  void _notePace(WordCheck result) {
-    final spoke = result.durationMs, reference = result.referenceMs;
-    if (spoke == null || reference == null || reference < 300) return;
-    _paceSamples.add(spoke / reference);
-    if (_paceSamples.length > 8) _paceSamples.removeAt(0);
-  }
-
-  void _pause() {
-    _run++;
-    _cancelRecording();
-    _reciter.pause();
-    setState(() {
-      _phase = _Phase.paused;
-      _message = 'Paused';
-    });
-  }
-
-  void _resume() {
-    if (_lesson == null) {
-      _loadAyah();
-      return;
-    }
-    _teach(++_run);
-  }
-
-  /// Goes to word [index] of the lesson and teaches from there.
-  void _jumpTo(int index) {
-    final lesson = _lesson;
-    if (lesson == null) return;
-    _run++;
-    _cancelRecording();
-    _reciter.pause();
-    setState(() {
-      _word = index.clamp(0, lesson.words.length - 1);
-      _attempts = 0;
-    });
-    _teach(++_run);
-  }
-
-  void _skip() =>
-      _jumpTo(_word + 1 < (_lesson?.words.length ?? 0) ? _word + 1 : _word);
-
   // ── Ayah and surah ───────────────────────────────────────────────────────
 
   Future<void> _startListening() async {
@@ -427,6 +315,7 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
     if (lesson == null || lesson.words.isEmpty) return;
     final run = _run;
     await _reciter.pause();
+    _stopLiveHighlight(clear: true);
     // Reciting a finished ayah again starts it afresh.
     if (_nextToken == null || _phase == _Phase.ayahDone) {
       _states.clear();
@@ -449,14 +338,16 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
     HapticFeedback.lightImpact();
     setState(() {
       _phase = _Phase.listening;
+      _liveToken = _nextToken;
       _message = _states.isEmpty
-          ? 'Recite the ayah at your own pace'
+          ? 'Recite — words light up as you speak'
           : 'Go on from the glowing word';
     });
   }
 
   /// Stops listening; phrases already sent are still marked.
   Future<void> _stopListening() async {
+    _stopLiveHighlight(clear: true);
     await _listener.stop();
     if (!mounted || _phase != _Phase.listening) return;
     setState(() {
@@ -468,6 +359,9 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
   void _onPhrase(Uint8List wav) {
     if (_phase != _Phase.listening) return;
     final run = _run;
+    // Pause optimistic advance until the teacher marks green / red.
+    _liveTimer?.cancel();
+    _liveTimer = null;
     setState(() => _checking++);
     _queue = _queue.then((_) => _checkPhrase(run, wav));
   }
@@ -487,6 +381,7 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
       if (result.words.isEmpty) {
         setState(() =>
             _message = "I couldn't make that out. Go on, a little louder.");
+        if (_isSpeaking) _startLiveHighlight();
         return;
       }
       final wrong = result.words.where((w) => !w.correct).length;
@@ -501,16 +396,24 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
           }
         }
         _nextToken = result.nextToken;
+        _liveToken = result.nextToken;
         _message = wrong == 0
             ? 'MashaAllah, keep going'
             : wrong == 1
-                ? 'One word in red. Keep going'
-                : '$wrong words in red. Keep going';
+                ? 'One word marked red — keep going'
+                : '$wrong words marked red — keep going';
       });
-      if (result.nextToken == null) unawaited(_finishAyah(run));
+      if (result.nextToken == null) {
+        _stopLiveHighlight(clear: true);
+        unawaited(_finishAyah(run));
+      } else if (_isSpeaking) {
+        _startLiveHighlight();
+      }
     } on TeacherException catch (e) {
       if (!_stale(run)) {
+        _stopLiveHighlight(clear: true);
         await _listener.stop();
+        if (_stale(run)) return;
         setState(() => _fail(e.message));
       }
     } finally {
@@ -526,13 +429,18 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
         .where((w) => _states[w.token] == _WordState.correct)
         .length;
     _scores[_ayahIndex] = _Score(right, lesson.words.length);
-    HapticFeedback.mediumImpact();
+    final perfect = right == lesson.words.length;
+    perfect ? HapticFeedback.mediumImpact() : HapticFeedback.heavyImpact();
     final last = _ayahIndex == _ayats.length - 1;
     setState(() {
-      _phase =
-          _mode == LearnMode.surah && last ? _Phase.surahDone : _Phase.ayahDone;
+      // A red word keeps the learner on this ayah until they get it right.
+      _mustFix = !perfect;
+      if (!perfect) _tries++;
+      _phase = _mode == LearnMode.surah && last && perfect
+          ? _Phase.surahDone
+          : _Phase.ayahDone;
       _message = '';
-      _autoNext = _mode == LearnMode.surah && !last;
+      _autoNext = perfect && _mode == LearnMode.surah && !last;
     });
     if (!_autoNext) return;
     // Go on to the next ayah after a moment to see the marks, unless the
@@ -548,6 +456,48 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
 
   /// Stops going on to the next ayah by itself.
   void _holdHere() => setState(() => _autoNext = false);
+
+  /// Recites this ayah again. From the first red word, the words before it
+  /// stay green; otherwise the whole ayah starts afresh.
+  void _retry({required bool fromWrong}) {
+    final lesson = _lesson;
+    if (lesson == null || lesson.words.isEmpty) return;
+    final wrong = [
+      for (final w in lesson.words)
+        if (_states[w.token] != _WordState.correct) w.token
+    ];
+    HapticFeedback.selectionClick();
+    setState(() {
+      if (fromWrong && wrong.isNotEmpty) {
+        final first = wrong.first;
+        _states.removeWhere((t, _) => t >= first);
+        _heardFor.removeWhere((t, _) => t >= first);
+        _nextToken = first;
+      } else {
+        _states.clear();
+        _heardFor.clear();
+        _nextToken = lesson.words.first.token;
+      }
+      _autoNext = false;
+      _phase = _Phase.ready;
+    });
+    _startListening();
+  }
+
+  /// Moves forward only when this ayah has no red words left.
+  void _goForward(int index) {
+    if (_mustFix && index > _ayahIndex) {
+      HapticFeedback.heavyImpact();
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+          content: Text('Fix the red words to move to the next ayah.'),
+          duration: Duration(seconds: 2),
+        ));
+      return;
+    }
+    _goToAyah(index, listen: _mode == LearnMode.surah && index > _ayahIndex);
+  }
 
   /// Plays the whole ayah, lighting up each word as the reciter says it.
   Future<void> _playAyah() async {
@@ -596,6 +546,19 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
 
   /// The reciter says one word; in ayah and surah the learner taps a word
   /// to hear it.
+  /// Plays one word of the reciter's recording.
+  Future<void> _playWord(LessonWord word) async {
+    final start = word.start - const Duration(milliseconds: 40);
+    await _reciter.setClip(
+      start: start.isNegative ? Duration.zero : start,
+      end: word.end + const Duration(milliseconds: 60),
+    );
+    await _reciter.seek(Duration.zero);
+    // Completes when the clip has finished.
+    await _reciter.play();
+    await _reciter.pause();
+  }
+
   Future<void> _hearWord(int token) async {
     final words = _lesson?.words.where((w) => w.token == token);
     if (words == null || words.isEmpty || _phase == _Phase.playingAyah) {
@@ -604,6 +567,7 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
     final word = words.first;
     _autoNext = false;
     if (_phase == _Phase.listening) await _stopListening();
+    if (!mounted) return;
     setState(() => _playingToken = token);
     await _playWord(word);
     if (mounted) setState(() => _playingToken = null);
@@ -630,7 +594,7 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
     return Scaffold(
       backgroundColor: theme.selectedSecondary,
       appBar: AppBar(
-        title: const Text('Learn with Tajweed'),
+        title: const Text('IQRA QARI · Learn with Tajweed'),
         backgroundColor: color,
         foregroundColor: Colors.white,
       ),
@@ -648,17 +612,16 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
     final quran = context.read<QuranDataProvider>();
     final lesson = _lesson;
     final total = lesson?.words.length ?? 0;
-    final marked = _reciting
-        ? (lesson?.words.where((w) => _states.containsKey(w.token)).length ?? 0)
-        : _word.clamp(0, total);
+    // How many words have been marked so far.
+    final marked =
+        lesson?.words.where((w) => _states.containsKey(w.token)).length ?? 0;
 
     int? current;
     if (lesson != null && lesson.words.isNotEmpty) {
-      if (!_reciting) {
-        if (_phase != _Phase.ayahDone && _word < lesson.words.length) {
-          current = lesson.words[_word].token;
-        }
-      } else if (_phase == _Phase.listening || _phase == _Phase.ready) {
+      if (_phase == _Phase.listening) {
+        // Follow the live speaking cursor; fall back to the next unchecked word.
+        current = _liveToken ?? _nextToken;
+      } else if (_phase == _Phase.ready) {
         current = _nextToken;
       }
     }
@@ -677,10 +640,12 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
           scores: _scores,
           color: color,
           onPrevious: _ayahIndex > 0 ? () => _goToAyah(_ayahIndex - 1) : null,
+          // Locked while this ayah has red words (tapping explains why).
           onNext: _ayahIndex < _ayats.length - 1
-              ? () => _goToAyah(_ayahIndex + 1)
+              ? () => _goForward(_ayahIndex + 1)
               : null,
-          onAyah: _goToAyah,
+          locked: _mustFix,
+          onAyah: _goForward,
         ),
         Expanded(
           child: SingleChildScrollView(
@@ -691,19 +656,13 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
               states: _states,
               current: current,
               playing: _playingToken,
-              shake: !_reciting && _phase == _Phase.wrong,
-              glow: !_reciting && _phase == _Phase.correct,
+              speaking: _liveToken,
+              shake: false,
+              glow: false,
               color: color,
               fontFamily: theme.arabicFontFamily,
               fontSize: theme.arabicFontSize,
-              onTapToken: (token) {
-                if (_reciting) {
-                  _hearWord(token);
-                } else {
-                  final i = lesson!.words.indexWhere((w) => w.token == token);
-                  if (i >= 0) _jumpTo(i);
-                }
-              },
+              onTapToken: _hearWord,
             ),
           ),
         ),
@@ -727,31 +686,6 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
         onRestart: _restartSurah,
       );
     }
-    if (!_reciting) {
-      if (_phase == _Phase.ayahDone) {
-        return _AyahDonePanel(
-          firstTry: _firstTry,
-          total: lesson?.words.length ?? 0,
-          color: color,
-          hasNext: hasNext,
-          onRepeat: () => _goToAyah(_ayahIndex),
-          onNext: () => _goToAyah(_ayahIndex + 1),
-        );
-      }
-      return _CoachPanel(
-        phase: _phase,
-        message: _message,
-        color: color,
-        level: _recorder.level,
-        attempts: _attempts,
-        onPause: _pause,
-        onResume: _resume,
-        onHearAgain: lesson == null || _word >= lesson.words.length
-            ? null
-            : () => _jumpTo(_word),
-        onSkip: _attempts >= 2 ? _skip : null,
-      );
-    }
     if (_phase == _Phase.ayahDone && lesson != null) {
       final wrong = [
         for (final w in lesson.words)
@@ -764,13 +698,17 @@ class _LearnTajweedScreenState extends State<LearnTajweedScreen> {
         color: color,
         autoNext: _autoNext,
         hasNext: hasNext,
+        tries: _tries,
         onHear: (i) => _hearWord(wrong[i]),
-        onAgain: () => _loadAyah(listen: true),
-        onPractise: wrong.isEmpty
-            ? null
-            : () => _chooseMode(LearnMode.word, startToken: wrong.first),
+        onAgain: () => _retry(fromWrong: false),
+        onFromWrong: () => _retry(fromWrong: true),
+        onListen: _playAyah,
         onNext: () =>
             _goToAyah(_ayahIndex + 1, listen: _mode == LearnMode.surah),
+        // After several tries a quiet way on, so a misheard word never traps anyone.
+        onSkip: _tries >= 3 && hasNext
+            ? () => _goToAyah(_ayahIndex + 1, listen: _mode == LearnMode.surah)
+            : null,
         onHold: _holdHere,
       );
     }
@@ -802,12 +740,18 @@ class _ModeInfo {
 }
 
 const _modes = [
-  _ModeInfo(LearnMode.word, Icons.record_voice_over_rounded, 'Word by word',
-      'Word', 'The reciter says a word, you repeat it. Best to begin with.'),
-  _ModeInfo(LearnMode.ayah, Icons.graphic_eq_rounded, 'Ayah by ayah', 'Ayah',
-      'Recite a whole ayah. Words turn green or red as you go.'),
-  _ModeInfo(LearnMode.surah, Icons.menu_book_rounded, 'Surah by surah', 'Surah',
-      'Recite ayah after ayah to the end of the surah.'),
+  _ModeInfo(
+      LearnMode.ayah,
+      Icons.graphic_eq_rounded,
+      'Ayah by ayah',
+      'Ayah',
+      'Recite the whole ayah. Words light up as you speak — green if right, red if wrong. Get every word right to move on.'),
+  _ModeInfo(
+      LearnMode.surah,
+      Icons.menu_book_rounded,
+      'Surah by surah',
+      'Surah',
+      'Ayah after ayah through the whole surah — it moves on when every word is right.'),
 ];
 
 class _ModeChooser extends StatelessWidget {
@@ -898,6 +842,8 @@ class _Header extends StatelessWidget {
   final Color color;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
+  /// The ayah has red words: next shows a lock until they're fixed.
+  final bool locked;
   final ValueChanged<int> onAyah;
 
   const _Header({
@@ -913,6 +859,7 @@ class _Header extends StatelessWidget {
     required this.color,
     required this.onPrevious,
     required this.onNext,
+    this.locked = false,
     required this.onAyah,
   });
 
@@ -948,7 +895,7 @@ class _Header extends StatelessWidget {
                   ],
                 ),
               ),
-              _arrow(Icons.chevron_right_rounded, onNext),
+              _arrow(locked ? Icons.lock_rounded : Icons.chevron_right_rounded, onNext),
             ],
           ),
           const SizedBox(height: 8),
@@ -1071,14 +1018,16 @@ class _ModeSwitch extends StatelessWidget {
 // ── The ayah ───────────────────────────────────────────────────────────────
 
 /// The ayah as the reader shows it, each recited word coloured by how the
-/// learner did; the word to recite next glows, and the word the reciter is
-/// saying is lit up.
+/// learner did; the word to recite next glows, the word being spoken lights
+/// in parallel, and wrong words stay clearly red.
 class _AyahWords extends StatelessWidget {
   final List<String> tokens;
   final Lesson? lesson;
   final Map<int, _WordState> states;
   final int? current;
   final int? playing;
+  /// Optimistic parallel highlight while the learner is speaking.
+  final int? speaking;
   final bool shake;
   final bool glow;
   final Color color;
@@ -1092,6 +1041,7 @@ class _AyahWords extends StatelessWidget {
     required this.states,
     required this.current,
     required this.playing,
+    this.speaking,
     required this.shake,
     required this.glow,
     required this.color,
@@ -1121,27 +1071,34 @@ class _AyahWords extends StatelessWidget {
     final state = states[token] ?? _WordState.pending;
     final isCurrent = token == current;
     final isPlaying = token == playing;
+    final isSpeaking = token == speaking && state == _WordState.pending;
+    final isWrong = state == _WordState.wrong || (isCurrent && shake);
 
     Color ink = Colors.black87;
     Color? fill;
     Color? border;
+    double borderWidth = 1.5;
     if (isPlaying) {
       ink = Colors.white;
       fill = color;
-    } else if (isCurrent && shake) {
-      ink = Colors.red.shade700;
-      fill = Colors.red.withOpacity(0.1);
-      border = ink;
+    } else if (isWrong) {
+      ink = Colors.red.shade800;
+      fill = Colors.red.shade50;
+      border = Colors.red.shade600;
+      borderWidth = 2;
     } else if (isCurrent && glow) {
       ink = Colors.green.shade700;
       fill = Colors.green.withOpacity(0.12);
       border = ink;
     } else if (state == _WordState.correct) {
       ink = Colors.green.shade700;
-      fill = Colors.green.withOpacity(0.08);
-    } else if (state == _WordState.wrong) {
-      ink = Colors.red.shade700;
-      fill = Colors.red.withOpacity(0.1);
+      fill = Colors.green.withOpacity(0.1);
+      border = Colors.green.shade400;
+    } else if (isSpeaking) {
+      ink = color;
+      fill = color.withOpacity(0.18);
+      border = color;
+      borderWidth = 2;
     } else if (isCurrent) {
       ink = color;
       fill = color.withOpacity(0.1);
@@ -1149,14 +1106,14 @@ class _AyahWords extends StatelessWidget {
     }
 
     final text = AnimatedContainer(
-      duration: const Duration(milliseconds: 250),
+      duration: const Duration(milliseconds: 220),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(10),
         border: border == null
             ? null
-            : Border.all(color: border.withOpacity(0.6), width: 1.5),
+            : Border.all(color: border.withOpacity(0.85), width: borderWidth),
       ),
       child: Text(
         tokens[token],
@@ -1165,24 +1122,33 @@ class _AyahWords extends StatelessWidget {
           fontSize: fontSize,
           color: ink,
           height: 1.6,
+          fontWeight: isWrong || isSpeaking ? FontWeight.w600 : FontWeight.w400,
+          decoration: isWrong ? TextDecoration.underline : TextDecoration.none,
+          decorationColor: Colors.red.shade400,
+          decorationThickness: 2,
         ),
       ),
     );
+
+    Widget chip = text;
+    if (isSpeaking || (isCurrent && !shake && !glow && !isPlaying)) {
+      chip = _Pulse(color: isWrong ? Colors.red : color, child: text);
+    }
 
     return GestureDetector(
       // Pause marks and the verse number are not recited, so not taught.
       onTap: recited ? () => onTapToken(token) : null,
       // A word pops as it is marked.
       child: TweenAnimationBuilder<double>(
-        key: ValueKey(state),
-        tween: Tween(begin: state == _WordState.pending ? 1 : 1.18, end: 1),
+        key: ValueKey('${state}_${isSpeaking}_$isWrong'),
+        tween: Tween(
+            begin: state == _WordState.pending && !isSpeaking ? 1 : 1.16,
+            end: 1),
         duration: const Duration(milliseconds: 380),
         curve: Curves.easeOutBack,
         builder: (context, scale, child) =>
             Transform.scale(scale: scale, child: child),
-        child: isCurrent && !shake && !glow && !isPlaying
-            ? _Pulse(color: color, child: text)
-            : text,
+        child: chip,
       ),
     );
   }
@@ -1302,7 +1268,7 @@ class _ListenPanel extends StatelessWidget {
         : message.isNotEmpty
             ? message
             : mode == LearnMode.surah
-                ? 'Tap the microphone and recite. The next ayah follows by itself.'
+                ? 'Tap the microphone and recite. The next ayah follows when every word is right.'
                 : 'Tap the microphone and recite the whole ayah.';
 
     return Container(
@@ -1628,10 +1594,13 @@ class _ReciteDonePanel extends StatelessWidget {
   final Color color;
   final bool autoNext;
   final bool hasNext;
+  final int tries;
   final ValueChanged<int> onHear;
   final VoidCallback onAgain;
-  final VoidCallback? onPractise;
+  final VoidCallback onFromWrong;
+  final VoidCallback onListen;
   final VoidCallback onNext;
+  final VoidCallback? onSkip;
   final VoidCallback onHold;
 
   const _ReciteDonePanel({
@@ -1641,16 +1610,20 @@ class _ReciteDonePanel extends StatelessWidget {
     required this.color,
     required this.autoNext,
     required this.hasNext,
+    required this.tries,
     required this.onHear,
     required this.onAgain,
-    required this.onPractise,
+    required this.onFromWrong,
+    required this.onListen,
     required this.onNext,
+    required this.onSkip,
     required this.onHold,
   });
 
   @override
   Widget build(BuildContext context) {
     final perfect = mistakes.isEmpty;
+    final red = Colors.red.shade700;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
@@ -1673,16 +1646,18 @@ class _ReciteDonePanel extends StatelessWidget {
                     Text(
                         perfect
                             ? 'Every word right, mashaAllah!'
-                            : 'Ayah complete',
+                            : mistakes.length == 1
+                                ? 'Almost there — fix 1 word'
+                                : 'Almost there — fix ${mistakes.length} words',
                         style: TextStyle(
-                            color: perfect ? Colors.green.shade700 : color,
+                            color: perfect ? Colors.green.shade700 : red,
                             fontSize: 17,
                             fontWeight: FontWeight.bold)),
                     const SizedBox(height: 3),
                     Text(
                         perfect
                             ? '$right of $total words'
-                            : '$right of $total words right. Tap a red word to hear it.',
+                            : 'Tap a red word to hear it, then recite it again.',
                         style:
                             TextStyle(color: Colors.grey[700], fontSize: 13)),
                   ],
@@ -1700,11 +1675,9 @@ class _ReciteDonePanel extends StatelessWidget {
                 children: [
                   for (var i = 0; i < mistakes.length; i++)
                     ActionChip(
-                      avatar: Icon(Icons.volume_up_rounded,
-                          size: 16, color: Colors.red.shade700),
+                      avatar: Icon(Icons.volume_up_rounded, size: 16, color: red),
                       label: Text(mistakes[i],
-                          style: TextStyle(
-                              color: Colors.red.shade700, fontSize: 18)),
+                          style: TextStyle(color: red, fontSize: 18)),
                       backgroundColor: Colors.red.withOpacity(0.07),
                       side: BorderSide(color: Colors.red.withOpacity(0.25)),
                       onPressed: () => onHear(i),
@@ -1712,11 +1685,24 @@ class _ReciteDonePanel extends StatelessWidget {
                 ],
               ),
             ),
+            if (hasNext) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Icon(Icons.lock_rounded, size: 15, color: Colors.grey[600]),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text('Get every word right to go to the next ayah.',
+                        style: TextStyle(color: Colors.grey[600], fontSize: 12)),
+                  ),
+                ],
+              ),
+            ],
           ],
           const SizedBox(height: 14),
           if (autoNext)
             _AutoNext(color: color, onHold: onHold)
-          else
+          else if (perfect)
             Row(
               children: [
                 Expanded(
@@ -1731,29 +1717,13 @@ class _ReciteDonePanel extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (onPractise != null) ...[
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: onPractise,
-                      icon:
-                          const Icon(Icons.record_voice_over_rounded, size: 20),
-                      label: const Text('Practise'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.red.shade700,
-                        side: BorderSide(color: Colors.red.shade300),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                    ),
-                  ),
-                ],
                 if (hasNext) ...[
                   const SizedBox(width: 10),
                   Expanded(
                     child: ElevatedButton.icon(
                       onPressed: onNext,
                       icon: const Icon(Icons.arrow_forward_rounded, size: 20),
-                      label: const Text('Next'),
+                      label: const Text('Next ayah'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: color,
                         foregroundColor: Colors.white,
@@ -1763,7 +1733,60 @@ class _ReciteDonePanel extends StatelessWidget {
                   ),
                 ],
               ],
+            )
+          else ...[
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: onFromWrong,
+                icon: const Icon(Icons.mic_rounded, size: 20),
+                label: Text(right == 0
+                    ? 'Try again'
+                    : 'Try again from the red word'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: color,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                ),
+              ),
             ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: onListen,
+                    icon: const Icon(Icons.headphones_rounded, size: 18),
+                    label: const Text('Listen first'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: color,
+                      side: BorderSide(color: color.withOpacity(0.5)),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: onAgain,
+                    icon: const Icon(Icons.replay_rounded, size: 18),
+                    label: const Text('Whole ayah'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: color,
+                      side: BorderSide(color: color.withOpacity(0.5)),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (onSkip != null)
+              TextButton(
+                onPressed: onSkip,
+                child: Text('Skip this ayah for now',
+                    style: TextStyle(color: Colors.grey[600], fontSize: 12.5)),
+              ),
+          ],
         ],
       ),
     );
@@ -1923,248 +1946,6 @@ class _SurahDonePanel extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 12),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ── Word by word panels ────────────────────────────────────────────────────
-
-/// What the teacher is doing and saying, with the microphone and controls.
-class _CoachPanel extends StatelessWidget {
-  final _Phase phase;
-  final String message;
-  final Color color;
-  final Stream<double> level;
-  final int attempts;
-  final VoidCallback onPause;
-  final VoidCallback onResume;
-  final VoidCallback? onHearAgain;
-  final VoidCallback? onSkip;
-
-  const _CoachPanel({
-    required this.phase,
-    required this.message,
-    required this.color,
-    required this.level,
-    required this.attempts,
-    required this.onPause,
-    required this.onResume,
-    required this.onHearAgain,
-    required this.onSkip,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final stopped = phase == _Phase.paused || phase == _Phase.error;
-    final Color tone = phase == _Phase.correct
-        ? Colors.green.shade700
-        : phase == _Phase.wrong || phase == _Phase.error
-            ? Colors.red.shade700
-            : color;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 16)],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            height: 92,
-            child: Center(child: _indicator(tone)),
-          ),
-          const SizedBox(height: 10),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
-            child: Text(
-              message,
-              key: ValueKey(message),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  color: tone, fontSize: 15, fontWeight: FontWeight.w600),
-            ),
-          ),
-          if (phase == _Phase.wrong ||
-              (attempts > 0 && phase == _Phase.reciter))
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text('Tajweed checks are a guide (beta)',
-                  style: TextStyle(color: Colors.grey[500], fontSize: 11)),
-            ),
-          const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              _control(Icons.replay_rounded, 'Hear again', onHearAgain),
-              _control(
-                stopped ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                stopped
-                    ? (phase == _Phase.error ? 'Try again' : 'Resume')
-                    : 'Pause',
-                stopped ? onResume : onPause,
-              ),
-              _control(Icons.skip_next_rounded, 'Skip word', onSkip),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _indicator(Color tone) {
-    switch (phase) {
-      case _Phase.yourTurn:
-        // The microphone grows with the learner's voice.
-        return StreamBuilder<double>(
-          stream: level,
-          initialData: 0,
-          builder: (context, snapshot) {
-            final v = snapshot.data ?? 0;
-            return Stack(
-              alignment: Alignment.center,
-              children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 90),
-                  width: 64 + 28 * v,
-                  height: 64 + 28 * v,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: color.withOpacity(0.15),
-                  ),
-                ),
-                CircleAvatar(
-                  radius: 32,
-                  backgroundColor: color,
-                  child: const Icon(Icons.mic_rounded,
-                      color: Colors.white, size: 32),
-                ),
-              ],
-            );
-          },
-        );
-      case _Phase.reciter:
-        return CircleAvatar(
-          radius: 32,
-          backgroundColor: color.withOpacity(0.12),
-          child: Icon(Icons.volume_up_rounded, color: color, size: 32),
-        );
-      case _Phase.checking:
-      case _Phase.loading:
-        return SizedBox(
-          width: 40,
-          height: 40,
-          child: CircularProgressIndicator(color: color, strokeWidth: 3.5),
-        );
-      case _Phase.correct:
-        return Icon(Icons.check_circle_rounded, color: tone, size: 64);
-      case _Phase.wrong:
-      case _Phase.error:
-        return Icon(Icons.error_rounded, color: tone, size: 64);
-      default:
-        return Icon(Icons.pause_circle_filled_rounded, color: color, size: 64);
-    }
-  }
-
-  Widget _control(IconData icon, String label, VoidCallback? onTap) {
-    final enabled = onTap != null;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Column(
-          children: [
-            Icon(icon, color: enabled ? color : Colors.grey[350], size: 28),
-            const SizedBox(height: 2),
-            Text(label,
-                style: TextStyle(
-                    fontSize: 12,
-                    color: enabled ? color : Colors.grey[400],
-                    fontWeight: FontWeight.w600)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AyahDonePanel extends StatelessWidget {
-  final int firstTry;
-  final int total;
-  final Color color;
-  final bool hasNext;
-  final VoidCallback onRepeat;
-  final VoidCallback onNext;
-
-  const _AyahDonePanel({
-    required this.firstTry,
-    required this.total,
-    required this.color,
-    required this.hasNext,
-    required this.onRepeat,
-    required this.onNext,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 16)],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.emoji_events_rounded,
-              color: Colors.amber.shade700, size: 52),
-          const SizedBox(height: 8),
-          Text('Ayah complete',
-              style: TextStyle(
-                  color: color, fontSize: 18, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 4),
-          Text('$firstTry of $total words right on the first try',
-              style: TextStyle(color: Colors.grey[700], fontSize: 14)),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: onRepeat,
-                  icon: const Icon(Icons.replay_rounded),
-                  label: const Text('Practise again'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: color,
-                    side: BorderSide(color: color),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                ),
-              ),
-              if (hasNext) ...[
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: onNext,
-                    icon: const Icon(Icons.arrow_forward_rounded),
-                    label: const Text('Next ayah'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: color,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                    ),
-                  ),
-                ),
-              ],
-            ],
           ),
         ],
       ),

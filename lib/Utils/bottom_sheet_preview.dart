@@ -1,3 +1,4 @@
+import 'package:iqra/Widgets/intro_back_guard.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:iqra/Provider/audio_provider.dart';
@@ -12,6 +13,7 @@ import '../Screens/MainPage/Quran/learn_tajweed_screen.dart';
 import '../Screens/MainPage/Quran/verse_detail_screen.dart';
 import '../widgets.dart';
 import 'package:flutter_intro/flutter_intro.dart';
+import 'feature_flags.dart';
 import 'utils.dart';
 
 class SHEET {
@@ -127,7 +129,8 @@ class _BottomSheetContentState extends State<_BottomSheetContent> {
 
       // ── One-time intro guard ─────────────────────────────────────────
       final bool showTuts = await SavedPrefernces.getShowTutorials();
-      final bool hasSeen = await SavedPrefernces.hasSeenTutorial('bottom_sheet');
+      final bool hasSeen =
+          await SavedPrefernces.hasSeenTutorial('bottom_sheet');
       if (!showTuts || hasSeen) return;
       // ────────────────────────────────────────────────────────────────
 
@@ -164,7 +167,8 @@ class _BottomSheetContentState extends State<_BottomSheetContent> {
     final bloc = widget.bloc;
     return Intro(
       maskColor: bloc.selectedTheme.withOpacity(0.5),
-      child: Container(
+      child: IntroBackGuard(
+          child: Container(
         key: _sheetKey,
         height: MediaQuery.of(context).size.height * 0.75,
         decoration: BoxDecoration(
@@ -514,24 +518,26 @@ class _BottomSheetContentState extends State<_BottomSheetContent> {
                                         },
                                         color: bloc.selectedTheme,
                                       ),
-                                const SizedBox(width: 15),
-                                // Word-by-word tajweed lessons from this ayah.
-                                SHEET._actionButton(
-                                  context,
-                                  icon: Icons.school_rounded,
-                                  label: "Learn",
-                                  onTap: () {
-                                    final navigator = Navigator.of(context);
-                                    navigator.pop();
-                                    navigator.push(MaterialPageRoute(
-                                      builder: (_) => LearnTajweedScreen(
-                                        ayats: widget.ayats,
-                                        initialIndex: index,
-                                      ),
-                                    ));
-                                  },
-                                  color: bloc.selectedTheme,
-                                ),
+                                if (FeatureFlags.enableLearnQuran) ...[
+                                  const SizedBox(width: 15),
+                                  // Word-by-word tajweed lessons from this ayah.
+                                  SHEET._actionButton(
+                                    context,
+                                    icon: Icons.school_rounded,
+                                    label: "Learn",
+                                    onTap: () {
+                                      final navigator = Navigator.of(context);
+                                      navigator.pop();
+                                      navigator.push(MaterialPageRoute(
+                                        builder: (_) => LearnTajweedScreen(
+                                          ayats: widget.ayats,
+                                          initialIndex: index,
+                                        ),
+                                      ));
+                                    },
+                                    color: bloc.selectedTheme,
+                                  ),
+                                ],
                               ],
                             ],
                           ),
@@ -613,7 +619,7 @@ class _BottomSheetContentState extends State<_BottomSheetContent> {
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 

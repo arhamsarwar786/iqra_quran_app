@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz_data;
@@ -5,6 +6,7 @@ import 'package:adhan_dart/adhan_dart.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:lat_lng_to_timezone/lat_lng_to_timezone.dart' as tz_lookup;
 import '../Helper/preference/saved_preferences.dart';
+import 'daily_ayah_service.dart';
 import 'recitation_downloads.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────────
@@ -40,8 +42,17 @@ class PrayerNotificationService {
     const AndroidInitializationSettings androidSettings =
         AndroidInitializationSettings('@mipmap/ic_launcher');
 
+    // Permissions are requested later in [requestPermissions], not at init.
+    const DarwinInitializationSettings iosSettings = DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+    );
+
     const InitializationSettings initSettings = InitializationSettings(
       android: androidSettings,
+      iOS: iosSettings,
+      macOS: iosSettings,
     );
 
     await _notifications.initialize(
@@ -49,20 +60,38 @@ class PrayerNotificationService {
       onDidReceiveNotificationResponse: _onTapped,
     );
 
-    // Request Android 13+ notification permission
-    await _notifications
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.requestNotificationsPermission();
-
-    // Check for exact alarm permission on Android 12+ (API 31+)
-    // This is optional but helpful to ensure zonedSchedule works correctly
-    await _notifications
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.requestExactAlarmsPermission();
+    // A notification that launched the app (cold start) is not delivered
+    // to _onTapped; hand it over here.
+    try {
+      final launch = await _notifications.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp ?? false) {
+        DailyAyahService.handlePayload(launch!.notificationResponse?.payload);
+      }
+    } catch (_) {}
 
     _initialized = true;
+  }
+
+  /// Asks for notification permission on Android 13+ / iOS, and exact
+  /// alarms on Android 12+. Called after the first frame and never awaited
+  /// by startup: a permission dialog must not keep the app on launch.
+  static Future<void> requestPermissions() async {
+    try {
+      await initialize();
+      final android = _notifications.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      if (android != null) {
+        await android.requestNotificationsPermission();
+        if (await android.canScheduleExactNotifications() == false) {
+          await android.requestExactAlarmsPermission();
+        }
+      }
+      final ios = _notifications.resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin>();
+      await ios?.requestPermissions(alert: true, badge: true, sound: true);
+    } catch (e) {
+      debugPrint('Notification permission request failed: $e');
+    }
   }
 
   // The app has one notification plugin, so taps on every notification,
@@ -71,7 +100,7 @@ class PrayerNotificationService {
     if (r.actionId == RecitationDownloads.cancelActionId) {
       RecitationDownloads.instance.cancelAll();
     }
-    // Could navigate to PrayerTime screen
+    DailyAyahService.handlePayload(r.payload);
   }
 
   // ─── build CalculationParameters from saved method + madhab ─────────────
@@ -161,7 +190,9 @@ class PrayerNotificationService {
     required String madhab,
   }) async {
     await initialize();
-    await cancelAllNotifications();
+    // Only this feature's ids: the daily ayah and the download progress
+    // notification share the plugin.
+    await cancelPrayerNotifications();
 
     final params = await _buildParams();
     final toggles = await SavedPrefernces.getAllPrayerNotificationToggles();
@@ -247,6 +278,16 @@ class PrayerNotificationService {
   // ─── Cancel helpers ─────────────────────────────────────────────────────
   static Future<void> cancelAllNotifications() async {
     await _notifications.cancelAll();
+  }
+
+  /// Cancels today's (1-5) and tomorrow's (11-15) prayer alerts and the
+  /// test alert (99), leaving other notifications alone.
+  static Future<void> cancelPrayerNotifications() async {
+    for (final id in prayerNotifIds.values) {
+      await _notifications.cancel(id);
+      await _notifications.cancel(id + 10);
+    }
+    await _notifications.cancel(99);
   }
 
   static Future<void> cancelPrayerNotification(String prayerKey) async {

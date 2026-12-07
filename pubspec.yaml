@@ -15,7 +15,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # In iOS, build-name is used as CFBundleShortVersionString while build-number used as CFBundleVersion.
 # Read more about iOS versioning at
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
-version: 1.1.1+15
+version: 1.1.4+18
 
 environment:
   sdk: ">=2.17.6 <3.0.0"
@@ -85,13 +85,22 @@ dev_dependencies:
 
   build_runner: ^2.11.1
   objectbox_generator: ^5.2.0
-  flutter_launcher_icons: ^0.10.0
+  flutter_launcher_icons: ^0.14.4
   flutter_lints: ^2.0.3
 
-flutter_icons:
-  android: true
+# Regenerate with: dart run flutter_launcher_icons
+# Sources live in assets/icon/. The adaptive foreground keeps the calligraphy
+# inside Android's 66dp safe zone, so every launcher mask (circle, squircle,
+# rounded square) shows the teal background edge to edge, never a white rim.
+flutter_launcher_icons:
+  android: "ic_launcher"
   ios: true
-  image_path: "assets/images/iqra-white-logo.png"
+  image_path: "assets/icon/icon_full.png"
+  adaptive_icon_background: "#0E323F"
+  adaptive_icon_foreground: "assets/icon/icon_foreground.png"
+  adaptive_icon_foreground_inset: 0
+  adaptive_icon_monochrome: "assets/icon/icon_monochrome.png"
+  remove_alpha_ios: true
   min_sdk_android: 21
 
 

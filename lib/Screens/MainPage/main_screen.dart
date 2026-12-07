@@ -11,6 +11,8 @@ import 'Drawer/setting_screen.dart';
 import 'Quran/Favorite.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../Provider/quran_data_provider.dart';
+import '../../Services/daily_ayah_service.dart';
+import '../../Services/wear_sync.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -29,6 +31,10 @@ class _MainScreenState extends State<MainScreen> {
     // Trigger search index building after landing on Home
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // context.read<QuranDataProvider>().buildSearchIndex();
+      // Open a verse whose daily ayah notification was tapped.
+      DailyAyahService.markHomeReady();
+      // Sync tasbeeh, last read and settings with the IQRA watch app.
+      WearSync.start(context);
     });
   }
 

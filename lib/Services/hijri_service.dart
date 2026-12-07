@@ -124,4 +124,64 @@ class HijriService {
 
     return timezoneHeuristicOffset();
   }
+
+  /// Gregorian calendar day used for Hijri labels. After Maghrib the Islamic
+  /// day has moved on, so we advance to tomorrow's date.
+  static DateTime islamicReferenceDate({
+    DateTime? now,
+    DateTime? maghribToday,
+  }) {
+    final n = now ?? DateTime.now();
+    var day = DateTime(n.year, n.month, n.day);
+    if (maghribToday != null && !n.isBefore(maghribToday)) {
+      day = day.add(const Duration(days: 1));
+    }
+    return day;
+  }
+
+  /// Gregorian calendar date for 1 Ramadan of the current/next Hijri year.
+  static DateTime nextRamadanGregorian([
+    int offset = 0,
+    DateTime? maghribToday,
+  ]) {
+    final today = islamicReferenceDate(maghribToday: maghribToday);
+    final hijri = toHijri(today, offset);
+
+    var year = hijri.hYear;
+    // After Ramadan ends, count toward next year's Ramadan.
+    if (hijri.hMonth > 9) year++;
+    // During Ramadan, still return this year's 1 Ramadan (jump target).
+    if (hijri.hMonth == 9) {
+      // Keep year as current Hijri year.
+    }
+
+    final calendar = HijriCalendar();
+    final astronomical = calendar.hijriToGregorian(year, 9, 1);
+    final local = astronomical.subtract(Duration(days: offset));
+    return DateTime(local.year, local.month, local.day);
+  }
+
+  /// Days until 1 Ramadan (local Hijri [offset]), or `null` while Ramadan
+  /// is already underway. Moon sighting can shift this by a day.
+  ///
+  /// Pass today's Maghrib so the count drops after Maghrib, matching the
+  /// Islamic day change.
+  static int? daysUntilRamadan([int offset = 0, DateTime? maghribToday]) {
+    final today = islamicReferenceDate(maghribToday: maghribToday);
+    final hijri = toHijri(today, offset);
+
+    if (hijri.hMonth == 9) return null;
+
+    final start = nextRamadanGregorian(offset, maghribToday);
+    final days = start.difference(today).inDays;
+    return days < 0 ? 0 : days;
+  }
+
+  /// 1-based day of Ramadan when that Islamic day falls in Ramadan.
+  static int? ramadanDay([int offset = 0, DateTime? maghribToday]) {
+    final hijri =
+        toHijri(islamicReferenceDate(maghribToday: maghribToday), offset);
+    if (hijri.hMonth != 9) return null;
+    return hijri.hDay;
+  }
 }

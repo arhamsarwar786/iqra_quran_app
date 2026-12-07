@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../../../../Provider/theme_provider.dart';
 import 'flutter_qiblah.dart';
+import 'utils.dart';
 
 class QiblaMessageView extends StatelessWidget {
   const QiblaMessageView({
@@ -247,21 +248,81 @@ class QiblahCompassWidget extends StatefulWidget {
 }
 
 class _QiblahCompassWidgetState extends State<QiblahCompassWidget> {
+  /// How long to wait for a first compass reading before telling the user
+  /// the sensor is not responding.
+  static const _compassTimeout = Duration(seconds: 8);
+
   Position? _position;
   String? _positionError;
   bool _loadingPosition = true;
   StreamSubscription<Position>? _positionSub;
 
+  /// Converts the Android magnetic heading to true north for [_position].
+  double _declination = 0;
+
+  StreamSubscription<CompassEvent>? _compassSub;
+  Timer? _compassTimer;
+  double? _heading;
+  double? _accuracy;
+  Object? _compassError;
+  bool _compassTimedOut = false;
+
   @override
   void initState() {
     super.initState();
     _loadPosition();
+    _listenToCompass();
   }
 
   @override
   void dispose() {
     _positionSub?.cancel();
+    _compassSub?.cancel();
+    _compassTimer?.cancel();
     super.dispose();
+  }
+
+  void _listenToCompass() {
+    _compassSub?.cancel();
+    _compassTimer?.cancel();
+    _heading = null;
+    _accuracy = null;
+    _compassError = null;
+    _compassTimedOut = false;
+
+    final events = FlutterCompass.events;
+    if (events == null) return;
+
+    _compassTimer = Timer(_compassTimeout, () {
+      if (mounted && _heading == null) setState(() => _compassTimedOut = true);
+    });
+    _compassSub = events.listen(
+      (event) {
+        final heading = event.heading;
+        if (heading == null || !mounted) return;
+        _compassTimer?.cancel();
+        setState(() {
+          _heading = heading;
+          _accuracy = event.accuracy;
+          _compassTimedOut = false;
+        });
+      },
+      onError: (Object e) {
+        _compassTimer?.cancel();
+        if (mounted) setState(() => _compassError = e);
+      },
+    );
+  }
+
+  void _retryCompass() => setState(_listenToCompass);
+
+  Future<void> _usePosition(Position p) async {
+    final declination = await FlutterQiblah.magneticDeclination(p);
+    if (!mounted) return;
+    setState(() {
+      _position = p;
+      _declination = declination;
+    });
   }
 
   Future<void> _loadPosition() async {
@@ -282,22 +343,19 @@ class _QiblahCompassWidgetState extends State<QiblahCompassWidget> {
       return;
     }
 
-    setState(() {
-      _position = pos;
-      _loadingPosition = false;
-    });
+    await _usePosition(pos);
+    if (!mounted) return;
+    setState(() => _loadingPosition = false);
 
     // Keep refining location if user moves; compass heading updates separately.
+    // Errors (e.g. GPS switched off) keep the last good position.
     _positionSub?.cancel();
     _positionSub = Geolocator.getPositionStream(
       locationSettings: const LocationSettings(
         accuracy: LocationAccuracy.medium,
         distanceFilter: 50,
       ),
-    ).listen((p) {
-      if (!mounted) return;
-      setState(() => _position = p);
-    });
+    ).listen(_usePosition, onError: (_) {});
   }
 
   @override
@@ -331,8 +389,7 @@ class _QiblahCompassWidgetState extends State<QiblahCompassWidget> {
       );
     }
 
-    final compassStream = FlutterCompass.events;
-    if (compassStream == null) {
+    if (FlutterCompass.events == null) {
       return QiblaMessageView(
         icon: Icons.compass_calibration_outlined,
         title: 'Compass not available',
@@ -356,21 +413,37 @@ class _QiblahCompassWidgetState extends State<QiblahCompassWidget> {
         ),
         color: Colors.grey[100],
       ),
-      child: StreamBuilder<CompassEvent>(
-        stream: compassStream,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
+      child: Builder(
+        builder: (context) {
+          if (_compassError != null) {
             return QiblaMessageView(
               icon: Icons.error_outline_rounded,
               title: 'Compass error',
-              message: snapshot.error.toString(),
+              message: _compassError.toString(),
               color: themeProvider.selectedTheme,
-              primaryLabel: 'Go back',
-              onPrimary: () => Navigator.pop(context),
+              primaryLabel: 'Try again',
+              onPrimary: _retryCompass,
             );
           }
 
-          final heading = snapshot.data?.heading;
+          final heading = _heading;
+          if (heading == null && _compassTimedOut) {
+            final qibla =
+                Utils.getOffsetFromNorth(position.latitude, position.longitude)
+                    .toStringAsFixed(0);
+            return QiblaMessageView(
+              icon: Icons.sensors_off_rounded,
+              title: 'Compass not responding',
+              message:
+                  'The compass sensor has not sent a reading. Move away from metal and magnets, move the phone in a figure‑8, then try again.\n\nFrom your location the Qibla is $qibla° clockwise from north.',
+              color: themeProvider.selectedTheme,
+              primaryLabel: 'Try again',
+              onPrimary: _retryCompass,
+              secondaryLabel: 'Go back',
+              onSecondary: () => Navigator.pop(context),
+            );
+          }
+
           if (heading == null) {
             return Center(
               child: Column(
@@ -395,16 +468,15 @@ class _QiblahCompassWidgetState extends State<QiblahCompassWidget> {
           final direction = FlutterQiblah.buildDirection(
             heading: heading,
             position: position,
-            accuracy: snapshot.data?.accuracy,
+            declination: _declination,
+            accuracy: _accuracy,
           );
 
           final turn = direction.degreesToQibla;
           final turnAbs = turn.abs().toStringAsFixed(0);
           final turnLabel = direction.isFacingQibla
               ? 'Facing Qibla'
-              : (turn > 0
-                  ? 'Turn right $turnAbs°'
-                  : 'Turn left $turnAbs°');
+              : (turn > 0 ? 'Turn right $turnAbs°' : 'Turn left $turnAbs°');
 
           return Column(
             mainAxisAlignment: MainAxisAlignment.center,

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../Provider/theme_provider.dart';
 import '../Utils/share_card.dart';
+import 'recitation_playlist.dart';
 import 'verse_recitation_timing.dart';
 
 typedef VideoProgress = void Function(String stage, double progress);
@@ -19,9 +21,19 @@ class VerseVideo {
   static const MethodChannel _channel = MethodChannel(
     'com.devsinntechnologies.iqraquran/verse_video',
   );
+  // Portrait 9:16 — matches the share card (header + verse + translation).
+  // A square 1:1 canvas crops the card and cuts off the Urdu footer.
   static const double _width = 1080;
   static const double _height = 1920;
   static const int _fps = 30;
+
+  /// Empty page below the card once a long verse has scrolled to the end.
+  /// Tall enough that WhatsApp (and the in-app bar) sit on the margin
+  /// instead of the last lines of the translation.
+  static const double _bottomClearance = 240;
+
+  /// How long the finished page stays on screen after the scroll settles.
+  static const int _readHoldMs = 2600;
 
   static bool get isSupported => Platform.isAndroid;
 
@@ -43,8 +55,9 @@ class VerseVideo {
 
     // The verse exactly as the image shows it: the app's own text, font,
     // pause marks and verse number, with the recitation's timings moved
-    // onto its words.
-    final words = arabicText.trim().split(RegExp(r'\s+'));
+    // onto its words. Pause-glued tokens (e.g. "حرامؕ-و") are split so
+    // each recited word can light up on its own.
+    final words = displayWords(arabicText);
     final timings = recitation.timingsFor(words);
     final card = await ShareCard.build(
       bloc: bloc,
@@ -76,6 +89,17 @@ class VerseVideo {
     final starts = <int>[0, ...timings.map((t) => t.startMs)];
     final placements = _place(card, highlights);
     final background = Color.lerp(bloc.selectedTheme, Colors.black, 0.35)!;
+    // Long cards follow the recited word, then settle on the bottom so the
+    // translation can be read clear of the player controls.
+    final ending = _EndingScroll.plan(
+      cardHeight: card.size.height,
+      scrolling: placements.last.scale == 1 && card.size.height > _height,
+      startTop: -placements.last.dy,
+      lastFrameAt: starts.last,
+      lastWordEndMs:
+          timings.isEmpty ? recitation.durationMs : timings.last.endMs,
+    );
+    final totalFrames = highlights.length + (ending?.steps ?? 0);
 
     final framePaths = <String>[];
     for (var i = 0; i < highlights.length; i++) {
@@ -90,12 +114,44 @@ class VerseVideo {
       framePaths.add(file.path);
       onProgress?.call(
         'Preparing the video…',
-        0.05 + 0.4 * (i + 1) / highlights.length,
+        0.05 + 0.4 * (i + 1) / totalFrames,
       );
     }
+    if (ending != null) {
+      final page = await _rasterize(card, highlights.last);
+      try {
+        var previousAt = starts.last;
+        for (var step = 1; step <= ending.steps; step++) {
+          final t = step / ending.steps;
+          final top = ending.from + (ending.to - ending.from) * _easeInOut(t);
+          var at = ending.startMs + (ending.settleMs * t).round();
+          if (at <= previousAt) at = previousAt + 1;
+          previousAt = at;
+          final png = await _window(page, top, Colors.white);
+          final file = File('${framesDir.path}/frame_${framePaths.length}.png');
+          await file.writeAsBytes(png);
+          framePaths.add(file.path);
+          starts.add(at);
+          onProgress?.call(
+            'Preparing the video…',
+            0.05 + 0.4 * framePaths.length / totalFrames,
+          );
+        }
+      } finally {
+        page.dispose();
+      }
+    }
 
+    // Stay on the bottom long enough to read the translation. The encoder
+    // keeps the last frame up until this time, past the end of the audio.
+    final durationMs = ending == null
+        ? recitation.durationMs + 400
+        : math.max(recitation.durationMs + 400, starts.last + _readHoldMs);
+
+    // Include qari folder so a previous share does not reuse the wrong voice.
     final output = File(
-      '${dir.path}/IQRA_Quran_${surahId}_$ayahNumber'
+      '${dir.path}/IQRA_Quran_${surahId}_${ayahNumber}_'
+      '${RecitationPlaylist.folder}'
       '${watermark ? '' : '_plain'}.mp4',
     );
     try {
@@ -103,6 +159,9 @@ class VerseVideo {
         frames: framePaths,
         frameStartsMs: starts,
         audioPath: recitation.audio.path,
+        audioStartMs: recitation.audioStartMs,
+        audioEndMs: recitation.audioEndMs,
+        durationMs: durationMs,
         output: output,
         onProgress: (p) =>
             onProgress?.call('Creating the video…', 0.45 + 0.55 * p),
@@ -170,11 +229,30 @@ class VerseVideo {
     return output;
   }
 
+  /// Words as shown on the share card: whitespace-split, pause-glued pieces
+  /// separated, and a trailing "(123)" verse marker dropped.
+  static List<String> displayWords(String arabicText) {
+    final words = <String>[];
+    for (final token in arabicText.trim().split(RegExp(r'\s+'))) {
+      if (token.isEmpty) continue;
+      if (RegExp(r'^\(\d+\)$').hasMatch(token)) continue;
+      // Indo-Pak text often joins the next و/ف after a pause mark with "-".
+      for (final part in token.split(RegExp(r'(?<=[\u06D6-\u06ED])-'))) {
+        if (part.isEmpty) continue;
+        final cleaned = part.replaceFirst(RegExp(r'\(\d+\)$'), '');
+        if (cleaned.isNotEmpty) words.add(cleaned);
+      }
+    }
+    return words;
+  }
+
   static Future<void> _encode({
     required List<String> frames,
     required List<int> frameStartsMs,
     required File output,
     String? audioPath,
+    int audioStartMs = 0,
+    int? audioEndMs,
     int durationMs = 0,
     double zoomTo = 1,
     void Function(double progress)? onProgress,
@@ -189,6 +267,8 @@ class VerseVideo {
         'frames': frames,
         'frameStartsMs': frameStartsMs,
         'audioPath': audioPath,
+        'audioStartMs': audioStartMs,
+        'audioEndMs': audioEndMs,
         'durationMs': durationMs,
         'zoomTo': zoomTo,
         'outputPath': output.path,
@@ -203,7 +283,8 @@ class VerseVideo {
 
   /// Where the card sits in each frame. Short cards are centred; cards a
   /// little too tall are scaled down; long ones keep full size and scroll so
-  /// the word being recited stays in view.
+  /// the word being recited stays in view. The scroll down to the translation
+  /// is added afterwards, once the last word has been read.
   static List<_Placement> _place(ShareCard card, List<int?> highlights) {
     final h = card.size.height;
     if (h <= _height) {
@@ -256,7 +337,93 @@ class VerseVideo {
       _height.toInt(),
     );
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
     return bytes!.buffer.asUint8List();
+  }
+
+  /// The whole card, painted once so the ending scroll can window it.
+  static Future<ui.Image> _rasterize(ShareCard card, int? highlight) {
+    final recorder = ui.PictureRecorder();
+    card.paint(Canvas(recorder), highlight: highlight);
+    return recorder.endRecording().toImage(
+      card.size.width.ceil(),
+      card.size.height.ceil(),
+    );
+  }
+
+  /// One video frame: the card shifted up by [top], with [fill] showing once
+  /// the page has moved fully into view.
+  static Future<Uint8List> _window(ui.Image page, double top, Color fill) async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    canvas.drawRect(
+      const Rect.fromLTWH(0, 0, _width, _height),
+      Paint()..color = fill,
+    );
+    canvas.drawImage(page, Offset(0, -top), Paint());
+    final image = await recorder.endRecording().toImage(
+      _width.toInt(),
+      _height.toInt(),
+    );
+    try {
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      return bytes!.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
+  }
+}
+
+/// Slow ease used for the scroll down to the translation.
+double _easeInOut(double t) {
+  if (t < 0.5) return 4 * t * t * t;
+  final u = -2 * t + 2;
+  return 1 - (u * u * u) / 2;
+}
+
+/// The glide to the bottom of a long verse, after the last word is recited.
+class _EndingScroll {
+  final int startMs;
+  final int settleMs;
+  final int steps;
+  final double from;
+  final double to;
+
+  const _EndingScroll({
+    required this.startMs,
+    required this.settleMs,
+    required this.steps,
+    required this.from,
+    required this.to,
+  });
+
+  static _EndingScroll? plan({
+    required double cardHeight,
+    required bool scrolling,
+    required double startTop,
+    required int lastFrameAt,
+    required int lastWordEndMs,
+  }) {
+    if (!scrolling) return null;
+    // The card's own bottom, then a margin so player controls sit below the text.
+    final restTop = math.max(
+      0.0,
+      cardHeight + VerseVideo._bottomClearance - VerseVideo._height,
+    );
+    final distance = restTop - startTop;
+    if (distance < 32) return null;
+    // Keep the last word on screen, then glide. Longer pages travel a little slower.
+    final startMs = math.max(lastFrameAt + 400, lastWordEndMs - 200);
+    final settleMs =
+        (800 + distance * 0.5).round().clamp(1100, 2000).toInt();
+    final steps = (settleMs / 1000 * 24).round().clamp(12, 48).toInt();
+    return _EndingScroll(
+      startMs: startMs,
+      settleMs: settleMs,
+      steps: steps,
+      from: startTop,
+      to: restTop,
+    );
   }
 }
 

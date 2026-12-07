@@ -14,7 +14,6 @@ import 'ContactUs.dart';
 import 'package:iqra/Utils/sadqa_dialog.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:iqra/Helper/preference/saved_preferences.dart';
-import 'package:flutter_intro/flutter_intro.dart';
 import 'package:iqra/Screens/MainPage/Home/HomeScreen.dart';
 
 // import 'contactUs.dart';
@@ -214,21 +213,18 @@ class _DarwerrState extends State<Darwerr> with SingleTickerProviderStateMixin {
               Padding(
                 padding: const EdgeInsets.only(bottom: 5, top: 5),
                 child: TextButton.icon(
-                  onPressed: () {
-                    Navigator.of(context).pop(); // Close drawer synchronously!
-                    SavedPrefernces.setShowTutorials(true).then((_) {
-                      Future.delayed(const Duration(milliseconds: 350), () {
-                        final introC = Home.scaffoldKey.currentContext;
-                        if (introC != null && introC.mounted) {
-                          try {
-                            Intro.of(introC).start(reset: true);
-                            SavedPrefernces.markTutorialSeen('home');
-                          } catch (e) {
-                            debugPrint("Failed to start intro from drawer: $e");
-                          }
-                        }
-                      });
-                    });
+                  onPressed: () async {
+                    Navigator.of(context).pop(); // Close drawer first
+                    await SavedPrefernces.setShowTutorials(true);
+                    // Let the drawer close animation finish, then remount+start.
+                    await Future<void>.delayed(
+                        const Duration(milliseconds: 450));
+                    final starter = Home.startAppGuide;
+                    if (starter != null) {
+                      await starter();
+                    } else {
+                      debugPrint('App Guide: Home.startAppGuide is null');
+                    }
                   },
                   icon: Icon(Icons.auto_awesome,
                       size: 16, color: bloc.selectedTheme.withOpacity(0.7)),

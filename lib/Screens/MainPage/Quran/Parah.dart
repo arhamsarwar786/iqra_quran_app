@@ -76,7 +76,30 @@ class _ParahState extends State<Parah> {
 
             return Directionality(
               textDirection: TextDirection.rtl,
-              child: GridView.builder(
+              child: Column(
+                children: [
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: bloc.selectedTheme.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      'Tip: Tap ♥ on a Para to save it in Favourites.',
+                      textAlign: TextAlign.center,
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                        color: bloc.selectedTheme,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: GridView.builder(
                 itemCount: paraMetadata.length,
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
@@ -222,6 +245,9 @@ class _ParahState extends State<Parah> {
                     ),
                   );
                 },
+              ),
+                  ),
+                ],
               ),
             );
           },

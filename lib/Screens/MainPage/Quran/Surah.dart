@@ -78,7 +78,30 @@ class _SurahState extends State<Surah> {
 
             return Directionality(
               textDirection: TextDirection.rtl,
-              child: GridView.builder(
+              child: Column(
+                children: [
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: themeProvider.selectedTheme.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      'Tip: Tap ♥ on a Surah to save it in Favourites.',
+                      textAlign: TextAlign.center,
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                        color: themeProvider.selectedTheme,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: GridView.builder(
                 itemCount: surahMetadata.length,
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
@@ -229,6 +252,9 @@ class _SurahState extends State<Surah> {
                     ),
                   );
                 },
+              ),
+                  ),
+                ],
               ),
             );
           },

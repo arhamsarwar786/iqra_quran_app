@@ -6,7 +6,17 @@ import 'package:iqra/Services/hijri_service.dart';
 import 'package:iqra/Widgets/hijri_adjustment_dialog.dart';
 
 class CalendarScreen extends StatefulWidget {
-  const CalendarScreen({super.key});
+  /// When set, the calendar opens on this Gregorian day.
+  final DateTime? initialDate;
+
+  /// When true, jumps to 1 Ramadan (or [initialDate] if provided).
+  final bool jumpToRamadan;
+
+  const CalendarScreen({
+    super.key,
+    this.initialDate,
+    this.jumpToRamadan = false,
+  });
 
   @override
   State<CalendarScreen> createState() => _CalendarScreenState();
@@ -27,9 +37,25 @@ class _CalendarScreenState extends State<CalendarScreen> {
   void initState() {
     super.initState();
     final now = DateTime.now();
-    _viewDate = DateTime(now.year, now.month, 1);
-    _selectedDate = DateTime(now.year, now.month, now.day);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _syncHijriFromLocation());
+    final seed = widget.initialDate ?? DateTime(now.year, now.month, now.day);
+    _viewDate = DateTime(seed.year, seed.month, 1);
+    _selectedDate = DateTime(seed.year, seed.month, seed.day);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _syncHijriFromLocation();
+      if (!mounted) return;
+      if (widget.jumpToRamadan && widget.initialDate == null) {
+        _jumpToRamadan();
+      }
+    });
+  }
+
+  void _jumpToRamadan() {
+    final offset = context.read<ThemeProvider>().hijriOffset;
+    final target = HijriService.nextRamadanGregorian(offset);
+    setState(() {
+      _selectedDate = target;
+      _viewDate = DateTime(target.year, target.month, 1);
+    });
   }
 
   Future<void> _syncHijriFromLocation() async {
@@ -184,7 +210,56 @@ class _CalendarScreenState extends State<CalendarScreen> {
               style: const TextStyle(color: Colors.white, fontSize: 12),
             ),
           ),
+          const SizedBox(height: 10),
+          _buildRamadanChip(color, offset),
         ],
+      ),
+    );
+  }
+
+  Widget _buildRamadanChip(Color color, int offset) {
+    final dayOf = HijriService.ramadanDay(offset);
+    final days = HijriService.daysUntilRamadan(offset);
+    final label = dayOf != null
+        ? 'Ramadan day $dayOf — tap to view 1 Ramadan'
+        : days == null
+            ? 'Ramadan'
+            : days == 0
+                ? 'Ramadan begins today — tap to open'
+                : 'About $days days to Ramadan — tap to jump';
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: _jumpToRamadan,
+        child: Ink(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.22),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.nightlight_round, color: Colors.white, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded,
+                  color: Colors.white, size: 18),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -1,0 +1,103 @@
+APP REVIEW NOTES — IQRA QURAN (com.devsinntechnologies.iqraquran) v1.1.4 (18)
+
+Paste this entire block into App Store Connect → App Review Information → Notes.
+Attach a physical-device screen recording that starts at cold launch.
+
+================================================================================
+1) SCREEN RECORDING
+================================================================================
+A screen recording captured on a physical iPhone running a recent iOS version is
+included with this submission. It starts at cold launch and shows the typical
+user flow:
+
+- App launch and home screen
+- Quran reading (open a surah, play audio with the selected qari)
+- Prayer times (allow Location when prompted)
+- Qibla compass
+- Duas / Kalima / 99 Names / Tasbeeh (open at least one)
+- Islamic calendar / Ramadan countdown on home
+- IQRA QARI (Learn Tajweed): allow Microphone when prompted; open a short ayah
+- Settings: theme / default reciter if shown
+
+NO account registration, login, or account deletion exists in this app.
+NO user-generated content (no social feed, comments, or posting).
+NO paid content, subscriptions, or In-App Purchases.
+
+
+================================================================================
+2) PURPOSE AND TARGET AUDIENCE
+================================================================================
+IQRA QURAN is a free Islamic lifestyle and Quran study app for Muslims and
+learners of the Quran worldwide.
+
+Problem it solves: People need one place to read and listen to the Quran, track
+prayer times, find Qibla, access duas / kalimas / Names of Allah, and practice
+tajweed with guidance.
+
+Value: Quran text and tools that work with or without constant connectivity,
+prayer times from device location, Qibla direction, curated duas and Names of
+Allah, multiple Quran reciters, verse sharing, and IQRA QARI — an AI-assisted
+tajweed practice mode that listens to the user’s recitation and highlights
+correct / incorrect words.
+
+
+================================================================================
+3) SETUP AND ACCESSING MAIN FEATURES
+================================================================================
+No login credentials are required. The app is fully usable immediately after
+install. Demo account: N/A.
+
+Typical setup for reviewers:
+1. Install and open the app.
+2. Allow Location when prompted (prayer times and Qibla only).
+3. Allow Notifications if testing prayer reminders.
+4. Allow Microphone only if testing IQRA QARI (Learn Tajweed).
+5. Home → Quran to read/listen; Prayers; Qibla; Duas / Kalima / 99 Names /
+   Tasbeeh / Calendar from the home grid.
+6. Settings → choose default Quran reciter and appearance.
+
+Suggested review path:
+- Launch → Home → Quran → open any surah → play audio
+- Home → Prayers (grant location if asked)
+- Home → Qibla
+- Home “IQRA QARI” strip (or Quran → Learn Tajweed) → grant mic → recite briefly
+
+
+================================================================================
+4) EXTERNAL SERVICES / PLATFORMS
+================================================================================
+- everyayah.com — Quran ayah MP3 recitations (selected qaris)
+- api.quran.com (Quran.com API v4) — word text / timing segments
+- adhan_dart (on-device) — prayer time calculation
+- Apple Core Location / Compass (geolocator / flutter_compass) — prayer location
+  and Qibla
+- geocoding — location labels
+- IQRA QARI teacher backend (custom HTTP API at 194.163.191.107:8090) —
+  tajweed lesson data and recitation checking (AI-assisted feedback)
+- YouTube (embedded) — optional Hajj live stream when configured
+- ObjectBox — local on-device storage
+- AppMetrica — analytics (advertising identifier tracking disabled)
+
+No authentication provider. No payment processor. No In-App Purchases.
+
+
+================================================================================
+5) REGIONAL DIFFERENCES
+================================================================================
+The app functions consistently across all regions. Prayer times and Qibla adapt
+to the user’s current location. Quran text, duas, and core features are not
+region-locked. There are no geo-restricted paid tiers.
+
+
+================================================================================
+6) REGULATED INDUSTRY / PROTECTED MATERIAL
+================================================================================
+Not a highly regulated industry (not banking, clinical healthcare licensing,
+gambling, etc.).
+
+Religious / Quran content is for personal worship and education. Recitation
+audio comes from publicly available everyayah.com Hafs recordings. Word timing /
+reference data comes from Quran.com’s public API. The app’s value is the
+software experience (UI, prayer tools, tajweed practice, offline utilities).
+
+Website: https://www.theiqraquran.com/

@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import '../../../Provider/quran_data_provider.dart';
 import '../../../Provider/theme_provider.dart';
 import '../../../Services/recitation_downloads.dart';
-import '../../../Services/recitation_playlist.dart';
 import '../../../Widgets/recitation_download_button.dart';
 import '../../../widgets.dart';
 
@@ -306,17 +305,18 @@ class QuranDownloadCard extends StatelessWidget {
                     color: Colors.white, size: 24),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Complete Quran',
+                    const Text('Complete Quran',
                         style: TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
                             fontSize: 17)),
-                    Text(RecitationPlaylist.reciterName,
-                        style: TextStyle(color: Colors.white70, fontSize: 12)),
+                    Text(downloads.reciterName,
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 12)),
                   ],
                 ),
               ),
